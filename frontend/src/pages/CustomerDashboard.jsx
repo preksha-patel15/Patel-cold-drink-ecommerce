@@ -1,0 +1,868 @@
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
+import {
+    getMyProfile, updateMyProfile, getCustomerMenu,
+    createOrder, getOrders, getActiveOffers,
+    getShopLocation, logoutUser
+} from '../services/api';
+import Navbar from '../components/Navbar';
+import Footer from '../components/Footer';
+import {
+    User, BookOpen, MapPin, History, Gift, Settings,
+    LogOut, ShoppingCart, CheckCircle, AlertTriangle,
+    Plus, Minus, Trash2, Sun, Moon, Info
+} from 'lucide-react';
+
+const CustomerDashboard = ({ activeSection: propActiveSection }) => {
+    const navigate = useNavigate();
+    const location = useLocation();
+
+    // Resolve active section from prop or URL path
+    const getActiveSectionFromPath = () => {
+        const path = location.pathname;
+        if (path.includes('/customer/profile')) return 'profile';
+        if (path.includes('/customer/menu')) return 'menu';
+        if (path.includes('/customer/cart')) return 'cart';
+        if (path.includes('/customer/orders')) return 'orders';
+        if (path.includes('/customer/location')) return 'location';
+        if (path.includes('/customer/offers')) return 'offers';
+        if (path.includes('/customer/settings')) return 'settings';
+        return 'overview';
+    };
+
+    const activeSection = propActiveSection || getActiveSectionFromPath();
+
+    // State
+    const [profile, setProfile] = useState({
+        full_name: '',
+        mobile_number: '',
+        address: '',
+        profile_completed: false
+    });
+
+    const [menu, setMenu] = useState({});
+    const [cart, setCart] = useState([]);
+    const [orders, setOrders] = useState([]);
+    const [offers, setOffers] = useState([]);
+    const [shopLocation, setShopLocation] = useState({});
+
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+    const [successMsg, setSuccessMsg] = useState(null);
+    const [profileMessage, setProfileMessage] = useState(null);
+    const [theme, setTheme] = useState(localStorage.getItem('appTheme') || 'light');
+
+    // Load baseline parameters
+    useEffect(() => {
+        const fetchBaseData = async () => {
+            setLoading(true);
+            try {
+                // 1. Fetch Profile
+                const profileData = await getMyProfile();
+                setProfile(profileData);
+
+                // 2. Fetch Active Offers to determine if section is available
+                const offersData = await getActiveOffers();
+                setOffers(offersData);
+
+                // 3. Fetch menu
+                const menuData = await getCustomerMenu();
+                setMenu(menuData);
+
+                // 4. Fetch orders
+                const ordersData = await getOrders();
+                setOrders(ordersData);
+
+                // 5. Fetch shop location
+                const locationData = await getShopLocation();
+                setShopLocation(locationData);
+
+                // 6. Restore local cart if exists
+                const storedCart = localStorage.getItem('localCart');
+                if (storedCart) {
+                    try {
+                        setCart(JSON.parse(storedCart));
+                    } catch (e) {
+                        localStorage.removeItem('localCart');
+                    }
+                }
+            } catch (err) {
+                console.error("Dashboard fetch error:", err);
+                setError("Could not retrieve dashboard parameters. Please verify Django services.");
+            } finally {
+                setLoading(false);
+            }
+        };
+        fetchBaseData();
+    }, []);
+
+    // Theme Sync on load/update
+    useEffect(() => {
+        document.documentElement.setAttribute('data-theme', theme);
+        localStorage.setItem('appTheme', theme);
+    }, [theme]);
+
+    // Sync Cart to storage
+    const syncCart = (newCart) => {
+        setCart(newCart);
+        localStorage.setItem('localCart', JSON.stringify(newCart));
+    };
+
+    const handleLogout = async () => {
+        try {
+            await logoutUser();
+        } catch (e) {
+            console.warn("Logout request failed on server, continuing client cleanup.");
+        }
+        localStorage.clear();
+        window.dispatchEvent(new Event('storage'));
+        navigate('/login');
+    };
+
+    // Profile Update Submission
+    const handleProfileSubmit = async (e) => {
+        e.preventDefault();
+        setProfileMessage(null);
+        setError(null);
+
+        if (!profile.full_name.trim() || !profile.mobile_number.trim() || !profile.address.trim()) {
+            setError("All profile fields (Name, Mobile, Address) are required to complete your profile.");
+            return;
+        }
+
+        try {
+            const updated = await updateMyProfile(profile);
+            setProfile(updated);
+            setProfileMessage({ type: 'success', text: 'Profile updated successfully!' });
+
+            // Update Name in localStorage
+            localStorage.setItem('full_name', updated.full_name);
+            window.dispatchEvent(new Event('storage'));
+        } catch (err) {
+            console.error(err);
+            setError("Failed to update profile. Please try again.");
+        }
+    };
+
+    // Cart Operations
+    const addToCart = (product) => {
+        const existingIndex = cart.findIndex((item) => item.product.id === product.id);
+        const newCart = [...cart];
+
+        if (existingIndex > -1) {
+            newCart[existingIndex].quantity += 1;
+        } else {
+            newCart.push({ product, quantity: 1 });
+        }
+        syncCart(newCart);
+        setSuccessMsg(`Added ${product.name} to cart.`);
+        setTimeout(() => setSuccessMsg(null), 2500);
+    };
+
+    const updateQuantity = (productId, delta) => {
+        const newCart = cart.map((item) => {
+            if (item.product.id === productId) {
+                const newQty = item.quantity + delta;
+                return newQty > 0 ? { ...item, quantity: newQty } : item;
+            }
+            return item;
+        }).filter(Boolean);
+        syncCart(newCart);
+    };
+
+    const removeFromCart = (productId) => {
+        const newCart = cart.filter((item) => item.product.id !== productId);
+        syncCart(newCart);
+    };
+
+    const getCartTotal = () => {
+        return cart.reduce((tot, item) => tot + Number(item.product.price) * item.quantity, 0).toFixed(2);
+    };
+
+    // Order Placement
+    const handlePlaceOrder = async () => {
+        setError(null);
+        setSuccessMsg(null);
+
+        // Business Rules: Profile complete guard
+        if (!profile.profile_completed || !profile.full_name || !profile.address || !profile.mobile_number) {
+            setError("Please complete your profile before placing an order.");
+            // Prompt option to redirect
+            return;
+        }
+
+        if (cart.length === 0) {
+            setError("Your cart is empty.");
+            return;
+        }
+
+        try {
+            const orderPayload = {
+                items: cart.map(item => ({
+                    product_id: item.product.id,
+                    quantity: item.quantity
+                }))
+            };
+
+            const newOrderObj = await createOrder(orderPayload);
+            setSuccessMsg("Order placed successfully! Status: PENDING");
+            syncCart([]); // Clear cart
+
+            // Refresh Orders history
+            const freshOrders = await getOrders();
+            setOrders(freshOrders);
+
+            // Redirect to Order History
+            setTimeout(() => {
+                navigate('/customer/orders');
+            }, 2000);
+        } catch (err) {
+            console.error(err);
+            if (err.response && err.response.data && err.response.data.error) {
+                setError(err.response.data.error);
+            } else {
+                setError("Failed to place order. A product in your cart may have become unavailable.");
+            }
+        }
+    };
+
+    // Section Nav Links
+    const navItems = [
+        { id: 'overview', label: 'Dashboard Overview', icon: Info, path: '/customer/dashboard' },
+        { id: 'profile', label: 'Complete Profile', icon: User, path: '/customer/profile', alert: !profile.profile_completed },
+        { id: 'menu', label: 'Check Menu', icon: BookOpen, path: '/customer/menu' },
+        { id: 'cart', label: 'My Cart', icon: ShoppingCart, path: '/customer/cart', badge: cart.length },
+        { id: 'orders', label: 'Order History', icon: History, path: '/customer/orders' },
+        { id: 'location', label: 'Shop Location', icon: MapPin, path: '/customer/location' },
+    ];
+
+    // Dynamically add Offers section to navigation ONLY if active offers exist
+    if (offers && offers.length > 0) {
+        navItems.splice(5, 0, { id: 'offers', label: 'Special Offers', icon: Gift, path: '/customer/offers' });
+    }
+
+    navItems.push({ id: 'settings', label: 'Settings', icon: Settings, path: '/customer/settings' });
+
+    if (loading) {
+        return (
+            <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--bg-main)' }}>
+                <p style={{ fontFamily: 'var(--font-heading)', fontSize: '1.2rem', color: 'var(--primary-pink)' }}>
+                    Loading your sweet dashboard panel...
+                </p>
+            </div>
+        );
+    }
+
+    return (
+        <div style={{ backgroundColor: 'var(--bg-main)', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+            <Navbar />
+
+            <div className="dashboard-container" style={{ display: 'flex', flex: 1, padding: '100px 0 40px', maxWidth: '1200px', margin: '0 auto', width: '100%' }}>
+
+                {/* Left Side: Sidebar */}
+                <aside className="dashboard-sidebar" style={{ width: '280px', padding: '20px', borderRight: '1px solid rgba(0, 0, 0, 0.05)' }}>
+                    <div className="sidebar-profile-info" style={{ padding: '0 10px 20px', borderBottom: '1px solid rgba(0,0,0,0.05)', marginBottom: '20px' }}>
+                        <h3 style={{ fontSize: '1.1rem', color: 'var(--text-main)', wordBreak: 'break-all' }}>
+                            Hello, {profile.full_name || 'Valued Customer'}
+                        </h3>
+                        <span style={{ fontSize: '0.8rem', color: 'var(--primary-pink)', fontWeight: 600 }}>Customer</span>
+                    </div>
+
+                    <nav className="dashboard-nav">
+                        <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+                            {navItems.map((item) => {
+                                const IconComponent = item.icon;
+                                const isSelected = activeSection === item.id;
+                                return (
+                                    <li key={item.id} style={{ marginBottom: '8px' }}>
+                                        <Link
+                                            to={item.path}
+                                            className={`dashboard-nav-link ${isSelected ? 'active' : ''}`}
+                                            style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                padding: '12px 16px',
+                                                borderRadius: '12px',
+                                                textDecoration: 'none',
+                                                color: isSelected ? 'white' : 'var(--text-main)',
+                                                backgroundColor: isSelected ? 'var(--primary-pink)' : 'transparent',
+                                                fontWeight: isSelected ? 600 : 500,
+                                                transition: 'all 0.2s'
+                                            }}
+                                        >
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                                <IconComponent size={18} />
+                                                <span>{item.label}</span>
+                                            </div>
+
+                                            {item.alert && (
+                                                <span style={{ backgroundColor: '#ffbe3c', color: '#1a1a1a', padding: '2px 8px', borderRadius: '10px', fontSize: '0.7rem', fontWeight: 'bold' }}>
+                                                    ⚠ Need Info
+                                                </span>
+                                            )}
+
+                                            {item.badge !== undefined && item.badge > 0 ? (
+                                                <span style={{ backgroundColor: 'var(--secondary-mint)', color: 'white', padding: '2px 8px', borderRadius: '10px', fontSize: '0.75rem', fontWeight: 'bold' }}>
+                                                    {item.badge}
+                                                </span>
+                                            ) : null}
+                                        </Link>
+                                    </li>
+                                );
+                            })}
+
+                            <li style={{ marginTop: '20px' }}>
+                                <button
+                                    onClick={handleLogout}
+                                    style={{
+                                        width: '100%',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '10px',
+                                        padding: '12px 16px',
+                                        borderRadius: '12px',
+                                        border: 'none',
+                                        backgroundColor: 'rgba(235, 87, 87, 0.1)',
+                                        color: '#eb5757',
+                                        fontWeight: 600,
+                                        cursor: 'pointer'
+                                    }}
+                                >
+                                    <LogOut size={18} />
+                                    <span>Logout</span>
+                                </button>
+                            </li>
+                        </ul>
+                    </nav>
+                </aside>
+
+                {/* Right Side: Content Area */}
+                <main className="dashboard-content" style={{ flex: 1, padding: '0 30px' }}>
+
+                    {/* Global Alert Notification block */}
+                    {successMsg && (
+                        <div className="form-success-alert" style={{ marginBottom: '20px' }}>
+                            <CheckCircle size={18} style={{ marginRight: '8px', verticalAlign: 'middle' }} />
+                            {successMsg}
+                        </div>
+                    )}
+
+                    {error && (
+                        <div className="form-error-alert" style={{ marginBottom: '20px' }}>
+                            <AlertTriangle size={18} style={{ marginRight: '8px', verticalAlign: 'middle' }} />
+                            {error}
+
+                            {/* If user gets blocked from placing order due to incomplete profile, show custom button */}
+                            {error.includes("complete your profile") && (
+                                <button
+                                    className="btn btn-secondary"
+                                    onClick={() => navigate('/customer/profile')}
+                                    style={{ marginLeft: '15px', padding: '6px 12px', fontSize: '0.8rem' }}
+                                >
+                                    Complete Profile
+                                </button>
+                            )}
+                        </div>
+                    )}
+
+                    {/* SECTION RENDERERS */}
+
+                    {/* 1. OVERVIEW SECTION */}
+                    {activeSection === 'overview' && (
+                        <div>
+                            <h2 style={{ fontSize: '2rem', marginBottom: '25px', fontFamily: 'var(--font-heading)' }}>
+                                Welcome to your Dashboard
+                            </h2>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '20px', marginBottom: '30px' }}>
+                                {/* Profile Widget */}
+                                <div className="glass-card" style={{ padding: '24px' }}>
+                                    <h4 style={{ marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        <User size={18} color="var(--primary-pink)" /> Profile Status
+                                    </h4>
+                                    {profile.profile_completed ? (
+                                        <p style={{ color: 'var(--secondary-mint)', fontWeight: 600 }}>✓ Profile Completed</p>
+                                    ) : (
+                                        <div>
+                                            <p style={{ color: '#ffbe3c', fontWeight: 600, marginBottom: '10px' }}>⚠ Complete Profile Required</p>
+                                            <button className="btn btn-secondary" style={{ padding: '6px 12.0px', fontSize: '0.8rem' }} onClick={() => navigate('/customer/profile')}>
+                                                Complete Now
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Cart Widget */}
+                                <div className="glass-card" style={{ padding: '24px' }}>
+                                    <h4 style={{ marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        <ShoppingCart size={18} color="var(--primary-pink)" /> Shopping Cart
+                                    </h4>
+                                    <p style={{ color: 'var(--text-main)' }}>{cart.length} items in your cart</p>
+                                    <button className="btn btn-primary" style={{ padding: '6px 12px', fontSize: '0.8rem', marginTop: '10px' }} onClick={() => navigate('/customer/cart')}>
+                                        View Cart
+                                    </button>
+                                </div>
+
+                                {/* Orders Widget */}
+                                <div className="glass-card" style={{ padding: '24px' }}>
+                                    <h4 style={{ marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        <History size={18} color="var(--primary-pink)" /> Total Orders
+                                    </h4>
+                                    <p style={{ color: 'var(--text-main)' }}>{orders.length} orders placed</p>
+                                    <button className="btn btn-primary" style={{ padding: '6px 12px', fontSize: '0.8rem', marginTop: '10px' }} onClick={() => navigate('/customer/orders')}>
+                                        Order History
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Quick info */}
+                            <div className="glass-card" style={{ padding: '25px' }}>
+                                <h4 style={{ marginBottom: '12px' }}>Latest active promo!</h4>
+                                {offers.length > 0 ? (
+                                    <div>
+                                        <h5 style={{ color: 'var(--primary-pink)', fontSize: '1.2rem', marginBottom: '8px' }}>{offers[0].title}</h5>
+                                        <p style={{ color: 'var(--text-muted)' }}>{offers[0].description}</p>
+                                    </div>
+                                ) : (
+                                    <p style={{ color: 'var(--text-muted)' }}>No promotional offers available right now. Check back later!</p>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* 2. COMPLETE PROFILE SECTION */}
+                    {activeSection === 'profile' && (
+                        <div className="glass-card" style={{ padding: '30px' }}>
+                            <h2 style={{ fontSize: '1.8rem', marginBottom: '10px', fontFamily: 'var(--font-heading)' }}>
+                                Complete Your Profile
+                            </h2>
+                            <p style={{ color: 'var(--text-muted)', marginBottom: '25px' }}>
+                                Please fill in your primary details. These are required to accept and deliver your cold drink and ice cream orders.
+                            </p>
+
+                            {profileMessage && (
+                                <div className="form-success-alert" style={{ marginBottom: '20px' }}>
+                                    <CheckCircle size={18} style={{ marginRight: '8px', verticalAlign: 'middle' }} />
+                                    {profileMessage.text}
+                                </div>
+                            )}
+
+                            <form onSubmit={handleProfileSubmit}>
+                                <div className="form-group" style={{ marginBottom: '20px' }}>
+                                    <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>Full Name</label>
+                                    <input
+                                        type="text"
+                                        className="form-control"
+                                        placeholder="Enter your full name"
+                                        value={profile.full_name}
+                                        onChange={(e) => setProfile({ ...profile, full_name: e.target.value })}
+                                        required
+                                    />
+                                </div>
+
+                                <div className="form-group" style={{ marginBottom: '20px' }}>
+                                    <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>Mobile Number</label>
+                                    <input
+                                        type="tel"
+                                        className="form-control"
+                                        placeholder="e.g. +91 99988 77665"
+                                        value={profile.mobile_number}
+                                        onChange={(e) => setProfile({ ...profile, mobile_number: e.target.value })}
+                                        required
+                                    />
+                                </div>
+
+                                <div className="form-group" style={{ marginBottom: '25px' }}>
+                                    <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>Delivery Address</label>
+                                    <textarea
+                                        className="form-control"
+                                        placeholder="Enter your complete home/office address details"
+                                        value={profile.address}
+                                        onChange={(e) => setProfile({ ...profile, address: e.target.value })}
+                                        style={{ minHeight: '100px' }}
+                                        required
+                                    ></textarea>
+                                </div>
+
+                                <button type="submit" className="btn btn-primary" style={{ padding: '12px 24px' }}>
+                                    Update Profile Details
+                                </button>
+                            </form>
+                        </div>
+                    )}
+
+                    {/* 3. MENU SECTION */}
+                    {activeSection === 'menu' && (
+                        <div>
+                            <h2 style={{ fontSize: '1.8rem', marginBottom: '20px', fontFamily: 'var(--font-heading)' }}>
+                                Check Menu & Shop Specialties
+                            </h2>
+
+                            {Object.keys(menu).length === 0 ? (
+                                <div className="glass-card" style={{ padding: '40px', textAlign: 'center' }}>
+                                    <p style={{ color: 'var(--text-muted)' }}>There are currently no products available in the menu.</p>
+                                </div>
+                            ) : (
+                                Object.keys(menu).map((catName) => (
+                                    <div key={catName} style={{ marginBottom: '40px' }}>
+                                        <h3 style={{ fontSize: '1.5rem', color: 'var(--primary-pink)', borderBottom: '2px solid rgba(255, 87, 127, 0.1)', paddingBottom: '8px', marginBottom: '20px' }}>
+                                            {catName}
+                                        </h3>
+
+                                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px' }}>
+                                            {menu[catName].map((prod) => (
+                                                <div key={prod.id} className="glass-card" style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
+                                                    <div style={{ height: '180px', width: '100%', overflow: 'hidden', position: 'relative' }}>
+                                                        {prod.image ? (
+                                                            <img
+                                                                src={prod.image}
+                                                                alt={prod.name}
+                                                                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                                            />
+                                                        ) : (
+                                                            <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffe9ef', color: 'var(--primary-pink)' }}>
+                                                                <Gift size={40} />
+                                                            </div>
+                                                        )}
+                                                    </div>
+
+                                                    <div style={{ padding: '16px', flex: 1, display: 'flex', flexDirection: 'column' }}>
+                                                        <h4 style={{ fontSize: '1.2rem', marginBottom: '8px', color: 'var(--text-main)' }}>{prod.name}</h4>
+                                                        <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', flex: 1, marginBottom: '15px' }}>
+                                                            {prod.description}
+                                                        </p>
+
+                                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
+                                                            <span style={{ fontWeight: 'bold', fontSize: '1.2rem', color: 'var(--primary-pink)' }}>
+                                                                ₹{prod.price}
+                                                            </span>
+
+                                                            <button
+                                                                className="btn btn-primary"
+                                                                style={{ padding: '6px 12px', fontSize: '0.8rem' }}
+                                                                onClick={() => addToCart(prod)}
+                                                            >
+                                                                Add to Cart
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                ))
+                            )}
+                        </div>
+                    )}
+
+                    {/* 4. CART SECTION */}
+                    {activeSection === 'cart' && (
+                        <div className="glass-card" style={{ padding: '30px' }}>
+                            <h2 style={{ fontSize: '1.8rem', marginBottom: '25px', fontFamily: 'var(--font-heading)' }}>
+                                Your Shopping Cart
+                            </h2>
+
+                            {cart.length === 0 ? (
+                                <div style={{ textAlign: 'center', padding: '40px 0' }}>
+                                    <ShoppingCart size={64} style={{ color: 'rgba(0,0,0,0.1)', marginBottom: '15px' }} />
+                                    <p style={{ color: 'var(--text-muted)', marginBottom: '20px' }}>Your cart is empty.</p>
+                                    <button className="btn btn-primary" onClick={() => navigate('/customer/menu')}>
+                                        Browse Menu
+                                    </button>
+                                </div>
+                            ) : (
+                                <div>
+                                    <div style={{ borderBottom: '1px solid rgba(0,0,0,0.05)', pb: '10px', marginBottom: '15px' }}>
+                                        {cart.map((item) => (
+                                            <div
+                                                key={item.product.id}
+                                                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '15px 0', borderBottom: '1px solid #f8f8f8' }}
+                                            >
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '15px', flex: 1 }}>
+                                                    {item.product.image ? (
+                                                        <img src={item.product.image} alt={item.product.name} style={{ width: '60px', height: '60px', borderRadius: '8px', objectFit: 'cover' }} />
+                                                    ) : (
+                                                        <div style={{ width: '60px', height: '60px', borderRadius: '8px', backgroundColor: '#ffe9ef', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                                            <ShoppingCart size={20} color="var(--primary-pink)" />
+                                                        </div>
+                                                    )}
+                                                    <div>
+                                                        <h4 style={{ fontSize: '1.1rem', margin: 0 }}>{item.product.name}</h4>
+                                                        <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: '4px 0 0' }}>₹{item.product.price} each</p>
+                                                    </div>
+                                                </div>
+
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
+                                                    {/* Qty edit buttons */}
+                                                    <div style={{ display: 'inline-flex', alignItems: 'center', background: '#f5f5f5', borderRadius: '8px' }}>
+                                                        <button
+                                                            onClick={() => updateQuantity(item.product.id, -1)}
+                                                            style={{ border: 'none', background: 'transparent', padding: '6px 10px', cursor: 'pointer' }}
+                                                        >
+                                                            <Minus size={14} />
+                                                        </button>
+                                                        <span style={{ padding: '0 8px', fontWeight: 'bold' }}>{item.quantity}</span>
+                                                        <button
+                                                            onClick={() => updateQuantity(item.product.id, 1)}
+                                                            style={{ border: 'none', background: 'transparent', padding: '6px 10px', cursor: 'pointer' }}
+                                                        >
+                                                            <Plus size={14} />
+                                                        </button>
+                                                    </div>
+
+                                                    <span style={{ fontWeight: 'bold', minWidth: '80px', textAlign: 'right' }}>
+                                                        ₹{(Number(item.product.price) * item.quantity).toFixed(2)}
+                                                    </span>
+
+                                                    <button
+                                                        onClick={() => removeFromCart(item.product.id)}
+                                                        style={{ border: 'none', background: 'transparent', color: '#ff7695', cursor: 'pointer' }}
+                                                    >
+                                                        <Trash2 size={18} />
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+
+                                    {/* Summary Block */}
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '30px 0' }}>
+                                        <span style={{ fontSize: '1.2rem', fontWeight: 600 }}>Total Order Amount:</span>
+                                        <span style={{ fontSize: '1.8rem', fontWeight: 'bold', color: 'var(--primary-pink)' }}>
+                                            ₹{getCartTotal()}
+                                        </span>
+                                    </div>
+
+                                    <div style={{ display: 'flex', gap: '15px' }}>
+                                        <button className="btn btn-secondary" onClick={() => navigate('/customer/menu')}>
+                                            Add More Items
+                                        </button>
+
+                                        <button className="btn btn-primary" style={{ flex: 1 }} onClick={handlePlaceOrder}>
+                                            Place Order (Cash on Delivery)
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* 5. ORDERS HISTORY */}
+                    {activeSection === 'orders' && (
+                        <div>
+                            <h2 style={{ fontSize: '1.8rem', marginBottom: '20px', fontFamily: 'var(--font-heading)' }}>
+                                Your Order History
+                            </h2>
+
+                            {orders.length === 0 ? (
+                                <div className="glass-card" style={{ padding: '40px', textAlign: 'center' }}>
+                                    <History size={48} style={{ color: 'rgba(0,0,0,0.1)', marginBottom: '15px' }} />
+                                    <p style={{ color: 'var(--text-muted)' }}>You haven't placed any orders yet.</p>
+                                </div>
+                            ) : (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                                    {orders.map((order) => {
+                                        let statusColor = '#3a96ff'; // PENDING
+                                        if (order.status === 'ACCEPTED') statusColor = '#ffbe3c';
+                                        if (order.status === 'REJECTED') statusColor = '#ff7695';
+                                        if (order.status === 'COMPLETED') statusColor = 'var(--secondary-mint)';
+
+                                        return (
+                                            <div key={order.id} className="glass-card" style={{ padding: '20px' }}>
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #f8f8f8', paddingBottom: '12px', marginBottom: '12px' }}>
+                                                    <div>
+                                                        <span style={{ fontWeight: 'bold', color: 'var(--text-main)' }}>Order #{order.id}</span>
+                                                        <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginLeft: '15px' }}>
+                                                            {new Date(order.created_at).toLocaleDateString()} {new Date(order.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                                        </span>
+                                                    </div>
+
+                                                    <span style={{
+                                                        backgroundColor: statusColor,
+                                                        color: 'white',
+                                                        padding: '4px 12px',
+                                                        borderRadius: '30px',
+                                                        fontWeight: 'bold',
+                                                        fontSize: '0.8rem'
+                                                    }}>
+                                                        {order.status}
+                                                    </span>
+                                                </div>
+
+                                                {/* Order Items list */}
+                                                <div style={{ marginBottom: '12px' }}>
+                                                    {order.items && order.items.map((item) => (
+                                                        <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem', marginBottom: '6px' }}>
+                                                            <span>{item.product_name} <strong>x {item.quantity}</strong></span>
+                                                            <span>₹{(Number(item.price) * item.quantity).toFixed(2)}</span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid #f8f8f8', paddingTop: '12px', marginTop: '12px' }}>
+                                                    <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Payment: Cash on Delivery</span>
+                                                    <span style={{ fontWeight: 'bold', color: 'var(--primary-pink)' }}>
+                                                        Total Paid: ₹{order.total_amount}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* 6. SHOP LOCATION */}
+                    {activeSection === 'location' && (
+                        <div className="glass-card" style={{ padding: '30px' }}>
+                            <h2 style={{ fontSize: '1.8rem', marginBottom: '20px', fontFamily: 'var(--font-heading)' }}>
+                                Shop Location
+                            </h2>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '30px' }}>
+                                <div>
+                                    <h4 style={{ color: 'var(--primary-pink)', fontSize: '1.2rem', marginBottom: '10px' }}>
+                                        {shopLocation.shop_name || 'Patel Cold Drink & Ice Cream'}
+                                    </h4>
+                                    <p style={{ display: 'flex', alignItems: 'start', gap: '8px', marginBottom: '15px' }}>
+                                        <MapPin size={18} style={{ color: 'var(--primary-pink)', flexShrink: 0, marginTop: '3px' }} />
+                                        <span>
+                                            {shopLocation.address || 'MG Road, Anand'}, <br />
+                                            {shopLocation.city || 'Anand'} - {shopLocation.pincode || '388001'}, <br />
+                                            {shopLocation.state || 'Gujarat'}
+                                        </span>
+                                    </p>
+
+                                    {shopLocation.mobile_number && (
+                                        <p style={{ fontSize: '0.95rem', color: 'var(--text-main)', marginBottom: '10px' }}>
+                                            <strong>Mobile:</strong> {shopLocation.mobile_number}
+                                        </p>
+                                    )}
+
+                                    <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+                                        <strong>Hours:</strong> 10:00 AM - 10:00 PM <br />
+                                        Enjoy freezing cold sodas, coco milkshakes, and fresh scooped traditional ice creams at our shop location!
+                                    </p>
+                                </div>
+
+                                {/* Map placeholder */}
+                                <div style={{ background: '#f5f5f5', borderRadius: '15px', height: '220px', position: 'relative', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px dashed rgba(0,0,0,0.1)' }}>
+
+                                    {/* Grid lines simulating a map */}
+                                    <div style={{ position: 'absolute', width: '100%', height: '100%', opacity: 0.1, backgroundImage: 'linear-gradient(to right, grey 1px, transparent 1px), linear-gradient(to bottom, grey 1px, transparent 1px)', backgroundSize: '20px 20px' }}></div>
+
+                                    <div style={{ textAlign: 'center', zIndex: 5, padding: '20px' }}>
+                                        <div style={{ display: 'inline-block', padding: '12px', borderRadius: '50%', background: 'rgba(255, 87, 127, 0.1)', color: 'var(--primary-pink)', animation: 'pulse 2s infinite', marginBottom: '10px' }}>
+                                            <MapPin size={24} />
+                                        </div>
+                                        <p style={{ fontWeight: 'bold', margin: '0 0 5px' }}>Map View Placeholder</p>
+                                        <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                                            Latitude: {shopLocation.latitude || '22.556000'} <br />
+                                            Longitude: {shopLocation.longitude || '72.951000'}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* 7. OFFERS LIST */}
+                    {activeSection === 'offers' && (
+                        <div>
+                            <h2 style={{ fontSize: '1.8rem', marginBottom: '20px', fontFamily: 'var(--font-heading)' }}>
+                                Special Promotional Offers
+                            </h2>
+
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                                {offers.map((off) => (
+                                    <div key={off.id} className="glass-card" style={{ display: 'flex', padding: 0, overflow: 'hidden' }}>
+                                        {off.image && (
+                                            <div style={{ width: '200px', flexShrink: 0 }}>
+                                                <img src={off.image} alt={off.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                            </div>
+                                        )}
+                                        <div style={{ padding: '24px', flex: 1 }}>
+                                            <span style={{
+                                                backgroundColor: 'var(--secondary-mint)',
+                                                color: 'white',
+                                                padding: '2px 8px',
+                                                borderRadius: '30px',
+                                                fontSize: '0.75rem',
+                                                fontWeight: 'bold',
+                                                display: 'inline-block',
+                                                marginBottom: '8px'
+                                            }}>
+                                                ACTIVE PROMO
+                                            </span>
+                                            <h3 style={{ color: 'var(--primary-pink)', fontSize: '1.4rem', marginBottom: '10px' }}>{off.title}</h3>
+                                            <p style={{ color: 'var(--text-main)', marginBottom: '15px' }}>{off.description}</p>
+
+                                            <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                                                Valid from {new Date(off.start_date).toLocaleDateString()} to {new Date(off.end_date).toLocaleDateString()}
+                                            </span>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* 8. SETTINGS */}
+                    {activeSection === 'settings' && (
+                        <div className="glass-card" style={{ padding: '30px' }}>
+                            <h2 style={{ fontSize: '1.8rem', marginBottom: '25px', fontFamily: 'var(--font-heading)' }}>
+                                App Settings
+                            </h2>
+
+                            {/* Theme Settings switcher */}
+                            <div style={{ borderBottom: '1px solid rgba(0,0,0,0.05)', paddingBottom: '20px', marginBottom: '20px' }}>
+                                <h4 style={{ marginBottom: '10px' }}>Application Theme</h4>
+                                <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: '15px' }}>
+                                    Choose your visual interface style preference. Your selection will auto-persist for subsequent visits.
+                                </p>
+
+                                <div style={{ display: 'flex', gap: '15px' }}>
+                                    <button
+                                        className={`btn ${theme === 'light' ? 'btn-primary' : 'btn-secondary'}`}
+                                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 20px' }}
+                                        onClick={() => setTheme('light')}
+                                    >
+                                        <Sun size={16} /> Light Theme
+                                    </button>
+
+                                    <button
+                                        className={`btn ${theme === 'dark' ? 'btn-primary' : 'btn-secondary'}`}
+                                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 20px' }}
+                                        onClick={() => setTheme('dark')}
+                                    >
+                                        <Moon size={16} /> Dark Theme
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Account properties display */}
+                            <div>
+                                <h4 style={{ marginBottom: '10px' }}>Credentials Information</h4>
+                                <p style={{ fontSize: '0.95rem', margin: '4px 0' }}>
+                                    <strong>Username:</strong> {localStorage.getItem('username')}
+                                </p>
+                                <p style={{ fontSize: '0.95rem', margin: '4px 0' }}>
+                                    <strong>Email/Login:</strong> {localStorage.getItem('email')}
+                                </p>
+                                <p style={{ fontSize: '0.95rem', margin: '4px 0' }}>
+                                    <strong>Role:</strong> CUSTOMER
+                                </p>
+                            </div>
+                        </div>
+                    )}
+                </main>
+            </div>
+
+            <Footer />
+        </div>
+    );
+};
+
+export default CustomerDashboard;

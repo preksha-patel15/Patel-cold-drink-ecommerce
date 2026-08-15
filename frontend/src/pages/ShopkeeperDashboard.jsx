@@ -1,0 +1,1178 @@
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
+import {
+    getMyProfile, updateMyProfile, getShopLocation, updateShopLocation,
+    getProducts, addProduct, editProduct, deleteProduct,
+    getOrders, acceptOrder, rejectOrder, completeOrder,
+    getOffers, addOffer, editOffer, deleteOffer, logoutUser
+} from '../services/api';
+import Navbar from '../components/Navbar';
+import Footer from '../components/Footer';
+import {
+    User, MapPin, PlusCircle, LayoutGrid, ClipboardList,
+    Tag, Settings, LogOut, CheckCircle, AlertTriangle,
+    Trash2, Edit, Check, X, ShieldAlert, Sun, Moon, Info
+} from 'lucide-react';
+
+const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
+    const navigate = useNavigate();
+    const location = useLocation();
+
+    // Resolve url path 
+    const getActiveSectionFromPath = () => {
+        const path = location.pathname;
+        if (path.includes('/shopkeeper/profile')) return 'profile';
+        if (path.includes('/shopkeeper/location')) return 'location';
+        if (path.includes('/shopkeeper/add-product')) return 'add-product';
+        if (path.includes('/shopkeeper/manage-products')) return 'manage-products';
+        if (path.includes('/shopkeeper/orders')) return 'orders';
+        if (path.includes('/shopkeeper/offers')) return 'offers';
+        if (path.includes('/shopkeeper/settings')) return 'settings';
+        return 'overview';
+    };
+
+    const activeSection = propActiveSection || getActiveSectionFromPath();
+
+    // State Hooks
+    const [profile, setProfile] = useState({
+        full_name: '',
+        mobile_number: '',
+        address: '',
+        profile_completed: false
+    });
+
+    const [shopLocation, setShopLocation] = useState({
+        shop_name: 'Patel Cold Drink & Ice Cream',
+        mobile_number: '',
+        address: '',
+        city: '',
+        state: '',
+        pincode: '',
+        latitude: '',
+        longitude: ''
+    });
+
+    // Inventory & Offers & Orders Lists
+    const [products, setProducts] = useState([]);
+    const [orders, setOrders] = useState([]);
+    const [offers, setOffers] = useState([]);
+
+    // Stats Counters
+    const [stats, setStats] = useState({
+        totalProducts: 0,
+        availableProducts: 0,
+        pendingOrders: 0,
+        acceptedOrders: 0,
+        completedOrders: 0,
+        activeOffers: 0
+    });
+
+    // Form states - Products
+    const [productForm, setProductForm] = useState({
+        name: '',
+        description: '',
+        price: '',
+        category: 'COLD_DRINK',
+        is_available: true
+    });
+    const [productImage, setProductImage] = useState(null);
+    const [editingProductId, setEditingProductId] = useState(null);
+
+    // Form states - Offers
+    const [offerForm, setOfferForm] = useState({
+        title: '',
+        description: '',
+        start_date: '',
+        end_date: '',
+        is_active: true
+    });
+    const [offerImage, setOfferImage] = useState(null);
+    const [editingOfferId, setEditingOfferId] = useState(null);
+
+    // UI Utilities
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+    const [successMsg, setSuccessMsg] = useState(null);
+    const [theme, setTheme] = useState(localStorage.getItem('appTheme') || 'light');
+
+    // Load Dashboard Parameters
+    const loadDashboardData = async () => {
+        try {
+            // 1. Profile
+            const prof = await getMyProfile();
+            setProfile(prof);
+
+            // 2. Shop Location
+            const loc = await getShopLocation();
+            setShopLocation(loc);
+
+            // 3. Products
+            const prodsList = await getProducts();
+            setProducts(prodsList);
+
+            // 4. Orders
+            const orderList = await getOrders();
+            setOrders(orderList);
+
+            // 5. Offers
+            const offersList = await getOffers();
+            setOffers(offersList);
+
+            // Calculate stats
+            const total = prodsList.length;
+            const avail = prodsList.filter(p => p.is_available).length;
+            const pend = orderList.filter(o => o.status === 'PENDING').length;
+            const acc = orderList.filter(o => o.status === 'ACCEPTED').length;
+            const comp = orderList.filter(o => o.status === 'COMPLETED').length;
+
+            const today = new Date().toISOString().split('T')[0];
+            const activeO = offersList.filter(o => {
+                return o.is_active && o.start_date <= today && o.end_date >= today;
+            }).length;
+
+            setStats({
+                totalProducts: total,
+                availableProducts: avail,
+                pendingOrders: pend,
+                acceptedOrders: acc,
+                completedOrders: comp,
+                activeOffers: activeO
+            });
+
+        } catch (err) {
+            console.error(err);
+            setError("Unable to sync dashboard registers. Please check backend environment status.");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        setLoading(true);
+        loadDashboardData();
+    }, []);
+
+    // Theme Sync
+    useEffect(() => {
+        document.documentElement.setAttribute('data-theme', theme);
+        localStorage.setItem('appTheme', theme);
+    }, [theme]);
+
+    // Auth Logout
+    const handleLogout = async () => {
+        try {
+            await logoutUser();
+        } catch (e) {
+            console.warn("Logout failed on server, cleaning store.");
+        }
+        localStorage.clear();
+        window.dispatchEvent(new Event('storage'));
+        navigate('/login');
+    };
+
+    // Submit Profile update
+    const handleProfileSubmit = async (e) => {
+        e.preventDefault();
+        setError(null);
+        setSuccessMsg(null);
+        try {
+            const updated = await updateMyProfile(profile);
+            setProfile(updated);
+            setSuccessMsg("Shopkeeper User Profile updated successfully!");
+        } catch (err) {
+            setError("Failed to update profile details.");
+        }
+    };
+
+    // Submit Shop Location update
+    const handleLocationSubmit = async (e) => {
+        e.preventDefault();
+        setError(null);
+        setSuccessMsg(null);
+        try {
+            const updated = await updateShopLocation(shopLocation);
+            setShopLocation(updated);
+            setSuccessMsg("Shop location parameters saved successfully!");
+        } catch (err) {
+            setError("Failed to save location data.");
+        }
+    };
+
+    // Add/Edit Product Submission
+    const handleProductSubmit = async (e) => {
+        e.preventDefault();
+        setError(null);
+        setSuccessMsg(null);
+
+        const formData = new FormData();
+        formData.append('name', productForm.name);
+        formData.append('description', productForm.description);
+        formData.append('price', productForm.price);
+        formData.append('category', productForm.category);
+        formData.append('is_available', productForm.is_available);
+
+        if (productImage) {
+            formData.append('image', productImage);
+        }
+
+        try {
+            if (editingProductId) {
+                await editProduct(editingProductId, formData);
+                setSuccessMsg(`Modified product details successfully.`);
+            } else {
+                await addProduct(formData);
+                setSuccessMsg(`Added new item "${productForm.name}" to menu.`);
+            }
+
+            // Reset form
+            setProductForm({ name: '', description: '', price: '', category: 'COLD_DRINK', is_available: true });
+            setProductImage(null);
+            setEditingProductId(null);
+
+            // Reload lists
+            await loadDashboardData();
+
+            // Auto redirect to Manage products
+            navigate('/shopkeeper/manage-products');
+        } catch (err) {
+            console.error(err);
+            setError("Failed to submit product details. Make sure fields are valid.");
+        }
+    };
+
+    // Set form values for editing product
+    const startEditProduct = (prod) => {
+        setProductForm({
+            name: prod.name,
+            description: prod.description,
+            price: prod.price,
+            category: prod.category,
+            is_available: prod.is_available
+        });
+        setEditingProductId(prod.id);
+        navigate('/shopkeeper/add-product');
+    };
+
+    const handleDeleteProduct = async (id) => {
+        if (!window.confirm("Are you sure you want to delete this menu item?")) return;
+        try {
+            await deleteProduct(id);
+            setSuccessMsg("Product deleted successfully.");
+            await loadDashboardData();
+        } catch (err) {
+            setError("Failed to delete product.");
+        }
+    };
+
+    const handleToggleProductAvail = async (prod, targetStatus) => {
+        try {
+            const form = new FormData();
+            form.append('is_available', targetStatus);
+            await editProduct(prod.id, form);
+            setSuccessMsg(`Marked ${prod.name} as ${targetStatus ? 'Available' : 'Unavailable'}.`);
+            await loadDashboardData();
+        } catch (err) {
+            setError("Failed to update availability.");
+        }
+    };
+
+    // Order Actions
+    const handleAcceptOrder = async (id) => {
+        try {
+            await acceptOrder(id);
+            setSuccessMsg(`Order #${id} has been accepted.`);
+            await loadDashboardData();
+        } catch (err) {
+            setError("Failed to accept order.");
+        }
+    };
+
+    const handleRejectOrder = async (id) => {
+        try {
+            await rejectOrder(id);
+            setSuccessMsg(`Order #${id} has been rejected.`);
+            await loadDashboardData();
+        } catch (err) {
+            setError("Failed to reject order.");
+        }
+    };
+
+    const handleCompleteOrder = async (id) => {
+        try {
+            await completeOrder(id);
+            setSuccessMsg(`Order #${id} marked as completed successfully.`);
+            await loadDashboardData();
+        } catch (err) {
+            setError("Failed to complete order.");
+        }
+    };
+
+    // Offer Submission
+    const handleOfferSubmit = async (e) => {
+        e.preventDefault();
+        setError(null);
+        setSuccessMsg(null);
+
+        const formData = new FormData();
+        formData.append('title', offerForm.title);
+        formData.append('description', offerForm.description);
+        formData.append('start_date', offerForm.start_date);
+        formData.append('end_date', offerForm.end_date);
+        formData.append('is_active', offerForm.is_active);
+
+        if (offerImage) {
+            formData.append('image', offerImage);
+        }
+
+        try {
+            if (editingOfferId) {
+                await editOffer(editingOfferId, formData);
+                setSuccessMsg("Promo Offer updated.");
+            } else {
+                await addOffer(formData);
+                setSuccessMsg(`Offer "${offerForm.title}" added successfully.`);
+            }
+
+            setOfferForm({ title: '', description: '', start_date: '', end_date: '', is_active: true });
+            setOfferImage(null);
+            setEditingOfferId(null);
+            await loadDashboardData();
+        } catch (err) {
+            setError("Failed to submit promo offer.");
+        }
+    };
+
+    const startEditOffer = (off) => {
+        setOfferForm({
+            title: off.title,
+            description: off.description,
+            start_date: off.start_date,
+            end_date: off.end_date,
+            is_active: off.is_active
+        });
+        setEditingOfferId(off.id);
+    };
+
+    const handleDeleteOffer = async (id) => {
+        if (!window.confirm("Delete this promotional offer?")) return;
+        try {
+            await deleteOffer(id);
+            setSuccessMsg("Offer deleted.");
+            await loadDashboardData();
+        } catch (err) {
+            setError("Failed to delete offer.");
+        }
+    };
+
+    const handleToggleOffer = async (off, targetState) => {
+        try {
+            const fd = new FormData();
+            fd.append('is_active', targetState);
+            await editOffer(off.id, fd);
+            setSuccessMsg(`Offer status toggled.`);
+            await loadDashboardData();
+        } catch (err) {
+            setError("Failed to toggle offer state.");
+        }
+    };
+
+    // Sidebar Items
+    const navItems = [
+        { id: 'overview', label: 'Dashboard Overview', icon: Info, path: '/shopkeeper/dashboard' },
+        { id: 'profile', label: 'Complete Profile', icon: User, path: '/shopkeeper/profile' },
+        { id: 'location', label: 'Shop Location', icon: MapPin, path: '/shopkeeper/location' },
+        { id: 'add-product', label: editingProductId ? 'Edit Menu Item' : 'Add Items to Menu', icon: PlusCircle, path: '/shopkeeper/add-product' },
+        { id: 'manage-products', label: 'Manage Menu', icon: LayoutGrid, path: '/shopkeeper/manage-products' },
+        { id: 'orders', label: 'Customer Orders', icon: ClipboardList, path: '/shopkeeper/orders', badge: stats.pendingOrders },
+        { id: 'offers', label: 'Promotional Offers', icon: Tag, path: '/shopkeeper/offers' },
+        { id: 'settings', label: 'Settings', icon: Settings, path: '/shopkeeper/settings' },
+    ];
+
+    if (loading) {
+        return (
+            <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--bg-main)' }}>
+                <p style={{ fontFamily: 'var(--font-heading)', fontSize: '1.2rem', color: 'var(--primary-pink)' }}>
+                    Loading shopkeeper management desk...
+                </p>
+            </div>
+        );
+    }
+
+    return (
+        <div style={{ backgroundColor: 'var(--bg-main)', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+            <Navbar />
+
+            <div className="dashboard-container" style={{ display: 'flex', flex: 1, padding: '100px 0 40px', maxWidth: '1200px', margin: '0 auto', width: '100%' }}>
+
+                {/* Sidebar */}
+                <aside className="dashboard-sidebar" style={{ width: '280px', padding: '20px', borderRight: '1px solid rgba(0, 0, 0, 0.05)' }}>
+                    <div className="sidebar-profile-info" style={{ padding: '0 10px 20px', borderBottom: '1px solid rgba(0,0,0,0.05)', marginBottom: '20px' }}>
+                        <h3 style={{ fontSize: '1.1rem', color: 'var(--text-main)', wordBreak: 'break-all' }}>
+                            Hello, {profile.full_name || 'Admin'}
+                        </h3>
+                        <span style={{ fontSize: '0.8rem', color: 'var(--secondary-mint)', fontWeight: 600 }}>Shopkeeper</span>
+                    </div>
+
+                    <nav className="dashboard-nav">
+                        <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+                            {navItems.map((item) => {
+                                const IconComponent = item.icon;
+                                const isSelected = activeSection === item.id;
+                                return (
+                                    <li key={item.id} style={{ marginBottom: '8px' }}>
+                                        <Link
+                                            to={item.path}
+                                            className={`dashboard-nav-link ${isSelected ? 'active' : ''}`}
+                                            style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                padding: '12px 16px',
+                                                borderRadius: '12px',
+                                                textDecoration: 'none',
+                                                color: isSelected ? 'white' : 'var(--text-main)',
+                                                backgroundColor: isSelected ? 'var(--secondary-mint)' : 'transparent',
+                                                fontWeight: isSelected ? 600 : 500,
+                                                transition: 'all 0.2s'
+                                            }}
+                                        >
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                                <IconComponent size={18} />
+                                                <span>{item.label}</span>
+                                            </div>
+
+                                            {item.badge !== undefined && item.badge > 0 ? (
+                                                <span style={{ backgroundColor: 'var(--primary-pink)', color: 'white', padding: '2px 8px', borderRadius: '10px', fontSize: '0.75rem', fontWeight: 'bold' }}>
+                                                    {item.badge}
+                                                </span>
+                                            ) : null}
+                                        </Link>
+                                    </li>
+                                );
+                            })}
+
+                            <li style={{ marginTop: '20px' }}>
+                                <button
+                                    onClick={handleLogout}
+                                    style={{
+                                        width: '100%',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '10px',
+                                        padding: '12px 16px',
+                                        borderRadius: '12px',
+                                        border: 'none',
+                                        backgroundColor: 'rgba(235, 87, 87, 0.1)',
+                                        color: '#eb5757',
+                                        fontWeight: 600,
+                                        cursor: 'pointer'
+                                    }}
+                                >
+                                    <LogOut size={18} />
+                                    <span>Logout</span>
+                                </button>
+                            </li>
+                        </ul>
+                    </nav>
+                </aside>
+
+                {/* Content View */}
+                <main className="dashboard-content" style={{ flex: 1, padding: '0 30px' }}>
+
+                    {successMsg && (
+                        <div className="form-success-alert" style={{ marginBottom: '20px' }}>
+                            <CheckCircle size={18} style={{ marginRight: '8px', verticalAlign: 'middle' }} />
+                            {successMsg}
+                        </div>
+                    )}
+
+                    {error && (
+                        <div className="form-error-alert" style={{ marginBottom: '20px' }}>
+                            <AlertTriangle size={18} style={{ marginRight: '8px', verticalAlign: 'middle' }} />
+                            {error}
+                        </div>
+                    )}
+
+                    {/* SECTION RENDERERS */}
+
+                    {/* 1. OVERVIEW STATS */}
+                    {activeSection === 'overview' && (
+                        <div>
+                            <h2 style={{ fontSize: '2rem', marginBottom: '10px', fontFamily: 'var(--font-heading)' }}>
+                                Shopkeeper Control Center
+                            </h2>
+                            <p style={{ color: 'var(--text-muted)', marginBottom: '25px' }}>
+                                Manage Patel Cold Drink & Ice Cream operations, monitor orders, update offers, and manage menu items.
+                            </p>
+
+                            {/* Stats Counters Grid */}
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '20px', marginBottom: '30px' }}>
+                                <div className="glass-card" style={{ padding: '20px', textAlign: 'center' }}>
+                                    <h4 style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: '8px' }}>Total Products</h4>
+                                    <p style={{ fontSize: '2.5rem', fontWeight: 'bold', color: 'var(--secondary-mint)' }}>{stats.totalProducts}</p>
+                                    <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>({stats.availableProducts} available)</span>
+                                </div>
+
+                                <div className="glass-card" style={{ padding: '20px', textAlign: 'center' }}>
+                                    <h4 style={{ color: '#ffbe3c', fontSize: '0.9rem', marginBottom: '8px' }}>Pending Orders</h4>
+                                    <p style={{ fontSize: '2.5rem', fontWeight: 'bold', color: '#ffbe3c' }}>{stats.pendingOrders}</p>
+                                    <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Awaiting decision</span>
+                                </div>
+
+                                <div className="glass-card" style={{ padding: '20px', textAlign: 'center' }}>
+                                    <h4 style={{ color: 'var(--primary-pink)', fontSize: '0.9rem', marginBottom: '8px' }}>Accepted Orders</h4>
+                                    <p style={{ fontSize: '2.5rem', fontWeight: 'bold', color: 'var(--primary-pink)' }}>{stats.acceptedOrders}</p>
+                                    <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>In production</span>
+                                </div>
+
+                                <div className="glass-card" style={{ padding: '20px', textAlign: 'center' }}>
+                                    <h4 style={{ color: 'var(--secondary-mint)', fontSize: '0.9rem', marginBottom: '8px' }}>Completed</h4>
+                                    <p style={{ fontSize: '2.5rem', fontWeight: 'bold', color: 'var(--secondary-mint)' }}>{stats.completedOrders}</p>
+                                    <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Orders delivered</span>
+                                </div>
+                            </div>
+
+                            {/* Quick tasks shortcut card list */}
+                            <div className="glass-card" style={{ padding: '24px' }}>
+                                <h3 style={{ marginBottom: '15px' }}>Helpful Operations Shortcuts</h3>
+                                <div style={{ display: 'flex', gap: '15px', flexWrap: 'wrap' }}>
+                                    <button className="btn btn-primary" onClick={() => navigate('/shopkeeper/add-product')}>
+                                        Add New Product
+                                    </button>
+                                    <button className="btn btn-secondary" onClick={() => navigate('/shopkeeper/orders')}>
+                                        View Customer Orders
+                                    </button>
+                                    <button className="btn btn-secondary" onClick={() => navigate('/shopkeeper/offers')}>
+                                        Manage Promo Campaigns
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* 2. PROFILE SECTION */}
+                    {activeSection === 'profile' && (
+                        <div className="glass-card" style={{ padding: '30px' }}>
+                            <h2 style={{ fontSize: '1.8rem', marginBottom: '10px', fontFamily: 'var(--font-heading)' }}>
+                                Complete Shopkeeper Profile
+                            </h2>
+                            <p style={{ color: 'var(--text-muted)', marginBottom: '25px' }}>
+                                Enter your administrative profile details. The Shop name is locked to **Patel Cold Drink & Ice Cream**.
+                            </p>
+
+                            <form onSubmit={handleProfileSubmit}>
+                                <div className="form-group" style={{ marginBottom: '20px' }}>
+                                    <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>Shopkeeper Name</label>
+                                    <input
+                                        type="text"
+                                        className="form-control"
+                                        placeholder="E.g. Rajesh Patel"
+                                        value={profile.full_name}
+                                        onChange={(e) => setProfile({ ...profile, full_name: e.target.value })}
+                                        required
+                                    />
+                                </div>
+
+                                <div className="form-group" style={{ marginBottom: '20px' }}>
+                                    <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>Shop Name (Locked)</label>
+                                    <input
+                                        type="text"
+                                        className="form-control"
+                                        value="Patel Cold Drink & Ice Cream"
+                                        disabled
+                                    />
+                                </div>
+
+                                <div className="form-group" style={{ marginBottom: '20px' }}>
+                                    <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>Mobile Number</label>
+                                    <input
+                                        type="tel"
+                                        className="form-control"
+                                        placeholder="Contact number"
+                                        value={profile.mobile_number}
+                                        onChange={(e) => setProfile({ ...profile, mobile_number: e.target.value })}
+                                        required
+                                    />
+                                </div>
+
+                                <div className="form-group" style={{ marginBottom: '25px' }}>
+                                    <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>Shop Address</label>
+                                    <textarea
+                                        className="form-control"
+                                        placeholder="MG Road, Anand..."
+                                        value={profile.address}
+                                        onChange={(e) => setProfile({ ...profile, address: e.target.value })}
+                                        style={{ minHeight: '100px' }}
+                                        required
+                                    ></textarea>
+                                </div>
+
+                                <button type="submit" className="btn btn-primary" style={{ padding: '12px 24px' }}>
+                                    Save Profile Details
+                                </button>
+                            </form>
+                        </div>
+                    )}
+
+                    {/* 3. SHOP LOCATION SETTINGS */}
+                    {activeSection === 'location' && (
+                        <div className="glass-card" style={{ padding: '30px' }}>
+                            <h2 style={{ fontSize: '1.8rem', marginBottom: '10px', fontFamily: 'var(--font-heading)' }}>
+                                Set Shop Location
+                            </h2>
+                            <p style={{ color: 'var(--text-muted)', marginBottom: '25px' }}>
+                                Set the store physical geographic parameters. This data will be fetched dynamically and displayed to customers on the location page.
+                            </p>
+
+                            <form onSubmit={handleLocationSubmit}>
+                                <div className="form-group" style={{ marginBottom: '20px' }}>
+                                    <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>Shop Address</label>
+                                    <input
+                                        type="text"
+                                        className="form-control"
+                                        placeholder="Opposite Town Hall, MG Road..."
+                                        value={shopLocation.address}
+                                        onChange={(e) => setShopLocation({ ...shopLocation, address: e.target.value })}
+                                        required
+                                    />
+                                </div>
+
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '20px' }}>
+                                    <div className="form-group">
+                                        <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>City</label>
+                                        <input
+                                            type="text"
+                                            className="form-control"
+                                            value={shopLocation.city}
+                                            onChange={(e) => setShopLocation({ ...shopLocation, city: e.target.value })}
+                                            required
+                                        />
+                                    </div>
+                                    <div className="form-group">
+                                        <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>State</label>
+                                        <input
+                                            type="text"
+                                            className="form-control"
+                                            value={shopLocation.state}
+                                            onChange={(e) => setShopLocation({ ...shopLocation, state: e.target.value })}
+                                            required
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="form-group" style={{ marginBottom: '20px' }}>
+                                    <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>Pincode</label>
+                                    <input
+                                        type="text"
+                                        className="form-control"
+                                        value={shopLocation.pincode}
+                                        onChange={(e) => setShopLocation({ ...shopLocation, pincode: e.target.value })}
+                                        required
+                                    />
+                                </div>
+
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '25px' }}>
+                                    <div className="form-group">
+                                        <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>Latitude (Optional)</label>
+                                        <input
+                                            type="number"
+                                            step="any"
+                                            className="form-control"
+                                            placeholder="e.g. 22.556"
+                                            value={shopLocation.latitude || ''}
+                                            onChange={(e) => setShopLocation({ ...shopLocation, latitude: e.target.value })}
+                                        />
+                                    </div>
+                                    <div className="form-group">
+                                        <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>Longitude (Optional)</label>
+                                        <input
+                                            type="number"
+                                            step="any"
+                                            className="form-control"
+                                            placeholder="e.g. 72.951"
+                                            value={shopLocation.longitude || ''}
+                                            onChange={(e) => setShopLocation({ ...shopLocation, longitude: e.target.value })}
+                                        />
+                                    </div>
+                                </div>
+
+                                <button type="submit" className="btn btn-primary" style={{ padding: '12px 24px' }}>
+                                    Save Shop Parameters
+                                </button>
+                            </form>
+                        </div>
+                    )}
+
+                    {/* 4. ADD / EDIT MENU PRODUCT ITEM */}
+                    {activeSection === 'add-product' && (
+                        <div className="glass-card" style={{ padding: '30px' }}>
+                            <h2 style={{ fontSize: '1.8rem', marginBottom: '10px', fontFamily: 'var(--font-heading)' }}>
+                                {editingProductId ? 'Edit Product Item' : 'Add Items to Menu'}
+                            </h2>
+                            <p style={{ color: 'var(--text-muted)', marginBottom: '25px' }}>
+                                Fill out product information. Items marked unavailable will be hidden from customer menus.
+                            </p>
+
+                            <form onSubmit={handleProductSubmit}>
+                                <div className="form-group" style={{ marginBottom: '20px' }}>
+                                    <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>Product Name</label>
+                                    <input
+                                        type="text"
+                                        className="form-control"
+                                        placeholder="E.g. Coco Almond Deluxe"
+                                        value={productForm.name}
+                                        onChange={(e) => setProductForm({ ...productForm, name: e.target.value })}
+                                        required
+                                    />
+                                </div>
+
+                                <div className="form-group" style={{ marginBottom: '20px' }}>
+                                    <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>Product Photo (Image File)</label>
+                                    <input
+                                        type="file"
+                                        className="form-control"
+                                        accept="image/*"
+                                        onChange={(e) => setProductImage(e.target.files[0])}
+                                    />
+                                </div>
+
+                                <div className="form-group" style={{ marginBottom: '20px' }}>
+                                    <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>Description</label>
+                                    <textarea
+                                        className="form-control"
+                                        placeholder="Enter short appetizing description of the food item..."
+                                        value={productForm.description}
+                                        onChange={(e) => setProductForm({ ...productForm, description: e.target.value })}
+                                        style={{ minHeight: '80px' }}
+                                        required
+                                    ></textarea>
+                                </div>
+
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '20px' }}>
+                                    <div className="form-group">
+                                        <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>Price (INR)</label>
+                                        <input
+                                            type="number"
+                                            step="0.01"
+                                            className="form-control"
+                                            placeholder="INR"
+                                            value={productForm.price}
+                                            onChange={(e) => setProductForm({ ...productForm, price: e.target.value })}
+                                            required
+                                        />
+                                    </div>
+
+                                    <div className="form-group">
+                                        <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>Category</label>
+                                        <select
+                                            className="form-control"
+                                            value={productForm.category}
+                                            onChange={(e) => setProductForm({ ...productForm, category: e.target.value })}
+                                            required
+                                        >
+                                            <option value="COLD_DRINK">Cold Drink</option>
+                                            <option value="ICE_CREAM">Ice Cream</option>
+                                            <option value="COCO">Coco</option>
+                                            <option value="MILKSHAKE">Milkshake</option>
+                                            <option value="LASSI">Lassi</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div className="form-group" style={{ marginBottom: '25px' }}>
+                                    <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>Availability</label>
+                                    <select
+                                        className="form-control"
+                                        value={productForm.is_available ? 'true' : 'false'}
+                                        onChange={(e) => setProductForm({ ...productForm, is_available: e.target.value === 'true' })}
+                                    >
+                                        <option value="true">Available</option>
+                                        <option value="false">Unavailable</option>
+                                    </select>
+                                </div>
+
+                                <div style={{ display: 'flex', gap: '15px' }}>
+                                    <button type="submit" className="btn btn-primary" style={{ padding: '12px 24px' }}>
+                                        {editingProductId ? 'Apply Modifications' : 'Add Product'}
+                                    </button>
+                                    {editingProductId && (
+                                        <button
+                                            type="button"
+                                            className="btn btn-secondary"
+                                            onClick={() => {
+                                                setEditingProductId(null);
+                                                setProductForm({ name: '', description: '', price: '', category: 'COLD_DRINK', is_available: true });
+                                                navigate('/shopkeeper/manage-products');
+                                            }}
+                                        >
+                                            Cancel Edit
+                                        </button>
+                                    )}
+                                </div>
+                            </form>
+                        </div>
+                    )}
+
+                    {/* 5. MANAGE MENU ITEMS */}
+                    {activeSection === 'manage-products' && (
+                        <div>
+                            <h2 style={{ fontSize: '1.8rem', marginBottom: '20px', fontFamily: 'var(--font-heading)' }}>
+                                Manage Menu Items
+                            </h2>
+
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+                                {products.map((prod) => (
+                                    <div key={prod.id} className="glass-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '15px' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '15px', flex: 1 }}>
+                                            {prod.image ? (
+                                                <img src={prod.image} alt={prod.name} style={{ width: '60px', height: '60px', borderRadius: '8px', objectFit: 'cover' }} />
+                                            ) : (
+                                                <div style={{ width: '60px', height: '60px', borderRadius: '8px', backgroundColor: '#ffe9ef', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                                    <LayoutGrid size={20} color="var(--primary-pink)" />
+                                                </div>
+                                            )}
+
+                                            <div>
+                                                <h4 style={{ margin: 0, fontSize: '1.1rem' }}>{prod.name}</h4>
+                                                <span style={{ fontSize: '0.75rem', background: '#eee', padding: '2px 6px', borderRadius: '4px', marginRight: '8px' }}>
+                                                    {prod.category_display || prod.category}
+                                                </span>
+                                                <span style={{ fontSize: '0.9rem', color: 'var(--primary-pink)', fontWeight: 'bold' }}>
+                                                    ₹{prod.price}
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                            <button
+                                                className={`btn ${prod.is_available ? 'btn-secondary' : 'btn-primary'}`}
+                                                style={{ padding: '6px 12px', fontSize: '0.8rem' }}
+                                                onClick={() => handleToggleProductAvail(prod, !prod.is_available)}
+                                            >
+                                                {prod.is_available ? 'Mark Unavailable' : 'Mark Available'}
+                                            </button>
+
+                                            <button
+                                                className="btn btn-secondary"
+                                                style={{ padding: '8px', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                                                onClick={() => startEditProduct(prod)}
+                                            >
+                                                <Edit size={16} />
+                                            </button>
+
+                                            <button
+                                                className="btn btn-secondary"
+                                                style={{ padding: '8px', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ff7695' }}
+                                                onClick={() => handleDeleteProduct(prod.id)}
+                                            >
+                                                <Trash2 size={16} />
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* 6. CUSTOMER ORDERS */}
+                    {activeSection === 'orders' && (
+                        <div>
+                            <h2 style={{ fontSize: '1.8rem', marginBottom: '20px', fontFamily: 'var(--font-heading)' }}>
+                                Incoming Customer Orders
+                            </h2>
+
+                            {orders.length === 0 ? (
+                                <div className="glass-card" style={{ padding: '40px', textAlign: 'center' }}>
+                                    <ClipboardList size={48} style={{ color: 'rgba(0,0,0,0.1)', marginBottom: '15px' }} />
+                                    <p style={{ color: 'var(--text-muted)' }}>No customer orders placed yet.</p>
+                                </div>
+                            ) : (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                                    {orders.map((order) => {
+                                        let statusColor = '#3a96ff'; // PENDING
+                                        if (order.status === 'ACCEPTED') statusColor = '#ffbe3c';
+                                        if (order.status === 'REJECTED') statusColor = '#ff7695';
+                                        if (order.status === 'COMPLETED') statusColor = 'var(--secondary-mint)';
+
+                                        return (
+                                            <div key={order.id} className="glass-card" style={{ padding: '24px' }}>
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #f8f8f8', paddingBottom: '12px', marginBottom: '15px' }}>
+                                                    <div>
+                                                        <span style={{ fontWeight: 'bold', fontSize: '1.1rem' }}>Order #{order.id}</span>
+                                                        <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginLeft: '10px' }}>
+                                                            {new Date(order.created_at).toLocaleString()}
+                                                        </span>
+                                                    </div>
+
+                                                    <span style={{
+                                                        backgroundColor: statusColor,
+                                                        color: 'white',
+                                                        padding: '4px 12px',
+                                                        borderRadius: '30px',
+                                                        fontWeight: 'bold',
+                                                        fontSize: '0.8rem'
+                                                    }}>
+                                                        {order.status}
+                                                    </span>
+                                                </div>
+
+                                                {/* Customer Metadata */}
+                                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '15px', background: '#fafafa', padding: '12px', borderRadius: '8px', marginBottom: '15px', fontSize: '0.9rem' }}>
+                                                    <p style={{ margin: 0 }}><strong>Customer Name:</strong> {order.customer_name || 'N/A'}</p>
+                                                    <p style={{ margin: 0 }}><strong>Phone No:</strong> {order.customer_phone || 'N/A'}</p>
+                                                    <p style={{ margin: 0, gridColumn: 'span 2' }}>
+                                                        <strong>Shipping Address:</strong> {order.customer_address || 'N/A'}
+                                                    </p>
+                                                </div>
+
+                                                {/* Items */}
+                                                <div style={{ marginBottom: '15px' }}>
+                                                    <h5 style={{ margin: '0 0 8px' }}>Ordered Items:</h5>
+                                                    {order.items && order.items.map((item) => (
+                                                        <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem', marginBottom: '5px' }}>
+                                                            <span>{item.product_name} <strong>x {item.quantity}</strong></span>
+                                                            <span>₹{(Number(item.price) * item.quantity).toFixed(2)}</span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid #f8f8f8', paddingTop: '15px' }}>
+                                                    <span style={{ fontSize: '1.1rem', fontWeight: 'bold', color: 'var(--primary-pink)' }}>
+                                                        Total Bill: ₹{order.total_amount}
+                                                    </span>
+
+                                                    <div style={{ display: 'flex', gap: '10px' }}>
+                                                        {order.status === 'PENDING' && (
+                                                            <>
+                                                                <button
+                                                                    className="btn btn-primary"
+                                                                    style={{ padding: '8px 16px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '6px' }}
+                                                                    onClick={() => handleAcceptOrder(order.id)}
+                                                                >
+                                                                    <Check size={14} /> Accept Order
+                                                                </button>
+                                                                <button
+                                                                    className="btn btn-secondary"
+                                                                    style={{ padding: '8px 16px', fontSize: '0.85rem', color: '#ff7695', display: 'flex', alignItems: 'center', gap: '6px' }}
+                                                                    onClick={() => handleRejectOrder(order.id)}
+                                                                >
+                                                                    <X size={14} /> Reject Order
+                                                                </button>
+                                                            </>
+                                                        )}
+
+                                                        {order.status === 'ACCEPTED' && (
+                                                            <button
+                                                                className="btn btn-primary"
+                                                                style={{ padding: '8px 16px', fontSize: '0.85rem', backgroundColor: 'var(--secondary-mint)', borderColor: 'var(--secondary-mint)', display: 'flex', alignItems: 'center', gap: '6px' }}
+                                                                onClick={() => handleCompleteOrder(order.id)}
+                                                            >
+                                                                <CheckCircle size={14} /> Mark Completed
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* 7. SHOPKEEPER OFFERS */}
+                    {activeSection === 'offers' && (
+                        <div>
+                            <h2 style={{ fontSize: '1.8rem', marginBottom: '20px', fontFamily: 'var(--font-heading)' }}>
+                                Manage Promotional Offers
+                            </h2>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '30px', alignItems: 'start' }}>
+                                {/* Form to add offers */}
+                                <div className="glass-card" style={{ padding: '24px' }}>
+                                    <h3 style={{ marginBottom: '15px' }}>{editingOfferId ? 'Edit Offer Campaign' : 'Create Offer Campaign'}</h3>
+                                    <form onSubmit={handleOfferSubmit}>
+                                        <div className="form-group" style={{ marginBottom: '15px' }}>
+                                            <label style={{ display: 'block', fontWeight: 650, marginBottom: '6px' }}>Offer Title</label>
+                                            <input
+                                                type="text"
+                                                className="form-control"
+                                                placeholder="E.g. Buy 2 Mocktails Get 1 Free"
+                                                value={offerForm.title}
+                                                onChange={(e) => setOfferForm({ ...offerForm, title: e.target.value })}
+                                                required
+                                            />
+                                        </div>
+
+                                        <div className="form-group" style={{ marginBottom: '15px' }}>
+                                            <label style={{ display: 'block', fontWeight: 650, marginBottom: '6px' }}>Image File</label>
+                                            <input
+                                                type="file"
+                                                className="form-control"
+                                                onChange={(e) => setOfferImage(e.target.files[0])}
+                                            />
+                                        </div>
+
+                                        <div className="form-group" style={{ marginBottom: '15px' }}>
+                                            <label style={{ display: 'block', fontWeight: 650, marginBottom: '6px' }}>Description</label>
+                                            <textarea
+                                                className="form-control"
+                                                placeholder="Detail the specifications of this promo..."
+                                                value={offerForm.description}
+                                                onChange={(e) => setOfferForm({ ...offerForm, description: e.target.value })}
+                                                style={{ minHeight: '70px' }}
+                                                required
+                                            ></textarea>
+                                        </div>
+
+                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px', marginBottom: '15px' }}>
+                                            <div className="form-group">
+                                                <label style={{ display: 'block', fontWeight: 650, marginBottom: '6px' }}>Start Date</label>
+                                                <input
+                                                    type="date"
+                                                    className="form-control"
+                                                    value={offerForm.start_date}
+                                                    onChange={(e) => setOfferForm({ ...offerForm, start_date: e.target.value })}
+                                                    required
+                                                />
+                                            </div>
+                                            <div className="form-group">
+                                                <label style={{ display: 'block', fontWeight: 650, marginBottom: '6px' }}>End Date</label>
+                                                <input
+                                                    type="date"
+                                                    className="form-control"
+                                                    value={offerForm.end_date}
+                                                    onChange={(e) => setOfferForm({ ...offerForm, end_date: e.target.value })}
+                                                    required
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div className="form-group" style={{ marginBottom: '20px' }}>
+                                            <label style={{ display: 'block', fontWeight: 650, marginBottom: '6px' }}>Offer Status</label>
+                                            <select
+                                                className="form-control"
+                                                value={offerForm.is_active ? 'true' : 'false'}
+                                                onChange={(e) => setOfferForm({ ...offerForm, is_active: e.target.value === 'true' })}
+                                            >
+                                                <option value="true">Active & Visible</option>
+                                                <option value="false">Inactive / Draft</option>
+                                            </select>
+                                        </div>
+
+                                        <div style={{ display: 'flex', gap: '10px' }}>
+                                            <button type="submit" className="btn btn-primary" style={{ padding: '10px 20px' }}>
+                                                {editingOfferId ? 'Update Campaign' : 'Create Campaign'}
+                                            </button>
+                                            {editingOfferId && (
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-secondary"
+                                                    onClick={() => {
+                                                        setEditingOfferId(null);
+                                                        setOfferForm({ title: '', description: '', start_date: '', end_date: '', is_active: true });
+                                                    }}
+                                                >
+                                                    Cancel
+                                                </button>
+                                            )}
+                                        </div>
+                                    </form>
+                                </div>
+
+                                {/* List of current campaign offers */}
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+                                    {offers.map((off) => (
+                                        <div key={off.id} className="glass-card" style={{ padding: '15px' }}>
+                                            <h4 style={{ color: 'var(--primary-pink)', margin: '0 0 5px' }}>{off.title}</h4>
+                                            <p style={{ fontSize: '0.85rem', color: 'var(--text-main)', margin: '0 0 10px' }}>{off.description}</p>
+
+                                            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                                                Validity: {off.start_date} to {off.end_date}
+                                            </span>
+
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '12px', borderTop: '1px solid #f8f8f8', paddingTop: '10px' }}>
+                                                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: off.is_active ? 'var(--secondary-mint)' : '#ffcb6b' }}>
+                                                    ● {off.is_active ? 'Active' : 'Inactive'}
+                                                </span>
+
+                                                <div style={{ display: 'flex', gap: '8px' }}>
+                                                    <button
+                                                        className="btn btn-secondary"
+                                                        style={{ padding: '6px', borderRadius: '6px' }}
+                                                        onClick={() => startEditOffer(off)}
+                                                    >
+                                                        <Edit size={12} />
+                                                    </button>
+
+                                                    <button
+                                                        className="btn btn-secondary"
+                                                        style={{ padding: '6px', borderRadius: '6px', color: '#ff7695' }}
+                                                        onClick={() => handleDeleteOffer(off.id)}
+                                                    >
+                                                        <Trash2 size={12} />
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* 8. SETTINGS */}
+                    {activeSection === 'settings' && (
+                        <div className="glass-card" style={{ padding: '30px' }}>
+                            <h2 style={{ fontSize: '1.8rem', marginBottom: '25px', fontFamily: 'var(--font-heading)' }}>
+                                App Settings
+                            </h2>
+
+                            <div style={{ borderBottom: '1px solid rgba(0,0,0,0.05)', paddingBottom: '20px', marginBottom: '20px' }}>
+                                <h4 style={{ marginBottom: '10px' }}>Application Theme</h4>
+                                <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: '15px' }}>
+                                    Choose your visual interface style preference. Your selection will auto-persist for subsequent visits.
+                                </p>
+
+                                <div style={{ display: 'flex', gap: '15px' }}>
+                                    <button
+                                        className={`btn ${theme === 'light' ? 'btn-primary' : 'btn-secondary'}`}
+                                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 20px' }}
+                                        onClick={() => setTheme('light')}
+                                    >
+                                        <Sun size={16} /> Light Theme
+                                    </button>
+
+                                    <button
+                                        className={`btn ${theme === 'dark' ? 'btn-primary' : 'btn-secondary'}`}
+                                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 20px' }}
+                                        onClick={() => setTheme('dark')}
+                                    >
+                                        <Moon size={16} /> Dark Theme
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div>
+                                <h4 style={{ marginBottom: '10px' }}>Account Information</h4>
+                                <p style={{ fontSize: '0.95rem', margin: '4px 0' }}>
+                                    <strong>Username:</strong> {localStorage.getItem('username')}
+                                </p>
+                                <p style={{ fontSize: '0.95rem', margin: '4px 0' }}>
+                                    <strong>Email/Login:</strong> {localStorage.getItem('email')}
+                                </p>
+                                <p style={{ fontSize: '0.95rem', margin: '4px 0' }}>
+                                    <strong>Role:</strong> SHOPKEEPER (Administrator)
+                                </p>
+                            </div>
+                        </div>
+                    )}
+                </main>
+            </div>
+
+            <Footer />
+        </div>
+    );
+};
+
+export default ShopkeeperDashboard;
