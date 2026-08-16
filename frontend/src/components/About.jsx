@@ -53,9 +53,9 @@ const About = () => {
                         <p>
                             Founded on the belief that local gathers deserve premium quality without premium tags, we have meticulously built our menu. From traditional spice-loaded jaljira sodas to mouth-melting kesar pista gelatos, our craft hits the sweet spot every time.
                         </p>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '20px', padding: '12px 18px', background: '#ffeef2', borderRadius: '15px', borderLeft: '4px solid var(--primary-pink)' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '20px', padding: '12px 18px', background: 'rgba(211, 123, 140, 0.1)', borderRadius: '15px', borderLeft: '4px solid var(--primary-pink)' }}>
                             <Sparkles size={20} color="var(--primary-pink)" />
-                            <span style={{ fontWeight: '500', color: 'var(--text-dark)', fontSize: '0.95rem' }}>
+                            <span style={{ fontWeight: '500', color: 'var(--text-main)', fontSize: '0.95rem' }}>
                                 Every scoop has a story. Every sip is a celebration!
                             </span>
                         </div>

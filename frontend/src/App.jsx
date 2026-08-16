@@ -9,7 +9,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 
 function App() {
   React.useEffect(() => {
-    const savedTheme = localStorage.getItem('appTheme') || 'light';
+    const savedTheme = localStorage.getItem('appTheme') || 'dark';
     document.documentElement.setAttribute('data-theme', savedTheme);
   }, []);
 

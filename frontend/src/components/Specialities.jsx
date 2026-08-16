@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { getCategories, getProducts } from '../services/api';
 import { CupSoda, Loader, ArrowRight, Sparkles } from 'lucide-react';
 
@@ -150,6 +151,7 @@ const CategoryFallbackSvgIcon = ({ categoryName }) => {
 };
 
 const Specialities = () => {
+    const navigate = useNavigate();
     const [categories, setCategories] = useState(FALLBACK_CATEGORIES);
     const [products, setProducts] = useState(FALLBACK_PRODUCTS);
     const [activeCategory, setActiveCategory] = useState('all');
@@ -259,7 +261,7 @@ const Specialities = () => {
                                             />
                                         ) : null}
 
-                                        <div className="fallback-vector-overlay" style={{ display: imageUrl ? 'none' : 'flex', width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg, #fff2f5, #e0f8f1)' }}>
+                                        <div className="fallback-vector-overlay" style={{ display: imageUrl ? 'none' : 'flex', width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg, var(--bg-cream), var(--border-light))' }}>
                                             <CategoryFallbackSvgIcon categoryName={product.category_name || ''} />
                                         </div>
 
@@ -277,9 +279,16 @@ const Specialities = () => {
                                             className="btn btn-outline"
                                             style={{ width: '100%', padding: '10px 20px', fontSize: '0.9rem', justifyContent: 'center' }}
                                             onClick={() => {
-                                                const contactSec = document.getElementById('contact');
-                                                if (contactSec) {
-                                                    contactSec.scrollIntoView({ behavior: 'smooth' });
+                                                const token = localStorage.getItem('token');
+                                                const role = localStorage.getItem('role');
+                                                if (!token) {
+                                                    navigate('/login?redirect=order');
+                                                } else {
+                                                    if (role === 'SHOPKEEPER') {
+                                                        navigate('/shopkeeper/dashboard');
+                                                    } else {
+                                                        navigate('/customer/dashboard');
+                                                    }
                                                 }
                                             }}
                                         >

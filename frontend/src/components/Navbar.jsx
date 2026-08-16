@@ -18,13 +18,21 @@ const Navbar = () => {
             setToken(localStorage.getItem('token'));
             setRole(localStorage.getItem('role'));
         };
+        // Listen to custom dispatcher storage events
         window.addEventListener('storage', handleStorageChange);
-        return () => window.removeEventListener('storage', handleStorageChange);
+
+        // Also run a periodic check to avoid sync delay
+        const interval = setInterval(handleStorageChange, 500);
+
+        return () => {
+            window.removeEventListener('storage', handleStorageChange);
+            clearInterval(interval);
+        };
     }, []);
 
     useEffect(() => {
         const handleScroll = () => {
-            if (window.scrollY > 50) {
+            if (window.scrollY > 40) {
                 setIsScrolled(true);
             } else {
                 setIsScrolled(false);
@@ -44,7 +52,6 @@ const Navbar = () => {
         setIsMobileMenuOpen(false);
 
         if (location.pathname !== '/') {
-            // Redirect to home with hash
             navigate(`/#${targetId}`);
         } else {
             const targetSection = document.getElementById(targetId);
@@ -60,14 +67,18 @@ const Navbar = () => {
 
     const handleLogout = () => {
         setIsMobileMenuOpen(false);
+        const savedTheme = localStorage.getItem('appTheme') || 'light';
         localStorage.clear();
+        localStorage.setItem('appTheme', savedTheme); // preserve select theme
+
         setToken(null);
         setRole(null);
+
+        // Dispatch event for other listeners
         window.dispatchEvent(new Event('storage'));
-        navigate('/login');
+        navigate('/');
     };
 
-    // Dashboard path resolution
     const getDashboardPath = () => {
         return role === 'SHOPKEEPER' ? '/shopkeeper/dashboard' : '/customer/dashboard';
     };
@@ -75,109 +86,62 @@ const Navbar = () => {
     return (
         <nav className={`navbar ${isScrolled ? 'scrolled' : ''}`}>
             <div className="nav-container">
-                <Link to="/" className="nav-brand" style={{ display: 'flex', alignItems: 'center', gap: '8px', textDecoration: 'none' }}>
-                    <CupSoda className="nav-logo-icon" size={32} strokeWidth={2.5} />
-                    <span>Patel Cold Drink <span style={{ color: 'var(--text-muted)' }}>& Ice Cream</span></span>
+                <Link to="/" className="nav-brand" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <CupSoda className="nav-logo-icon" size={30} strokeWidth={2.5} />
+                    <span>Patel Cold Drink <span style={{ opacity: 0.8, fontWeight: 300 }}>& Ice Cream</span></span>
                 </Link>
 
                 <ul className={`nav-menu ${isMobileMenuOpen ? 'active' : ''}`}>
-                    <li className="nav-item">
-                        <a href="#home" onClick={(e) => handleLinkClick(e, 'home')}>Home</a>
-                    </li>
-                    <li className="nav-item">
-                        <a href="#about" onClick={(e) => handleLinkClick(e, 'about')}>About</a>
-                    </li>
-                    <li className="nav-item">
-                        <a href="#specialities" onClick={(e) => handleLinkClick(e, 'specialities')}>Specialities</a>
-                    </li>
-                    <li className="nav-item">
-                        <a href="#why-choose-us" onClick={(e) => handleLinkClick(e, 'why-choose-us')}>Why Choose Us</a>
-                    </li>
-                    <li className="nav-item">
-                        <a href="#shop-info" onClick={(e) => handleLinkClick(e, 'shop-info')}>Menu & Hours</a>
-                    </li>
-                    <li className="nav-item">
-                        <a href="#contact" onClick={(e) => handleLinkClick(e, 'contact')}>Contact</a>
-                    </li>
-
-                    {/* AUTH ACTIONS */}
-                    {token ? (
+                    {/* IF NOT LOGGED IN LIST PUBLIC LINKS */}
+                    {!token ? (
                         <>
-                            <li className="nav-item nav-auth-item">
+                            <li className="nav-item">
+                                <a href="#home" onClick={(e) => handleLinkClick(e, 'home')}>Home</a>
+                            </li>
+                            <li className="nav-item">
+                                <a href="#about" onClick={(e) => handleLinkClick(e, 'about')}>About</a>
+                            </li>
+                            <li className="nav-item">
+                                <a href="#specialities" onClick={(e) => handleLinkClick(e, 'specialities')}>Menu</a>
+                            </li>
+                            <li className="nav-item">
+                                <a href="#shop-info" onClick={(e) => handleLinkClick(e, 'shop-info')}>Shop Location</a>
+                            </li>
+                            <li className="nav-item">
+                                <a href="#why-choose-us" onClick={(e) => handleLinkClick(e, 'why-choose-us')}>Offers</a>
+                            </li>
+                            <li className="nav-item">
+                                <Link to="/login" className="nav-login-link" onClick={() => setIsMobileMenuOpen(false)}>
+                                    Login
+                                </Link>
+                            </li>
+                            <li className="nav-item">
+                                <Link to="/register" className="nav-register-btn" onClick={() => setIsMobileMenuOpen(false)}>
+                                    Register
+                                </Link>
+                            </li>
+                        </>
+                    ) : (
+                        /* IF LOGGED IN ONLY SHOW DASHBOARD AND LOGOUT */
+                        <>
+                            <li className="nav-item">
                                 <Link
                                     to={getDashboardPath()}
                                     className="nav-dashboard-btn"
                                     onClick={() => setIsMobileMenuOpen(false)}
-                                    style={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: '6px',
-                                        background: 'var(--primary-pink)',
-                                        color: 'white',
-                                        padding: '8px 16px',
-                                        borderRadius: '25px',
-                                        textDecoration: 'none',
-                                        fontWeight: 600,
-                                        fontSize: '0.9rem'
-                                    }}
                                 >
                                     <LayoutDashboard size={16} />
-                                    Dashboard
+                                    <span>Dashboard</span>
                                 </Link>
                             </li>
-                            <li className="nav-item nav-auth-item">
+                            <li className="nav-item">
                                 <button
                                     onClick={handleLogout}
-                                    style={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: '6px',
-                                        background: 'transparent',
-                                        color: 'red',
-                                        border: '1px solid rgba(255, 0, 0, 0.2)',
-                                        padding: '8px 16px',
-                                        borderRadius: '25px',
-                                        cursor: 'pointer',
-                                        fontSize: '0.9rem',
-                                        fontWeight: 600
-                                    }}
+                                    className="nav-logout-btn"
                                 >
                                     <LogOut size={16} />
-                                    Logout
+                                    <span>Logout</span>
                                 </button>
-                            </li>
-                        </>
-                    ) : (
-                        <>
-                            <li className="nav-item nav-auth-item">
-                                <Link
-                                    to="/login"
-                                    onClick={() => setIsMobileMenuOpen(false)}
-                                    style={{
-                                        color: 'var(--text-main)',
-                                        textDecoration: 'none',
-                                        fontWeight: 600
-                                    }}
-                                >
-                                    Login
-                                </Link>
-                            </li>
-                            <li className="nav-item nav-auth-item">
-                                <Link
-                                    to="/register"
-                                    className="nav-register-btn"
-                                    onClick={() => setIsMobileMenuOpen(false)}
-                                    style={{
-                                        background: 'var(--primary-pink)',
-                                        color: 'white',
-                                        padding: '8px 16px',
-                                        borderRadius: '25px',
-                                        textDecoration: 'none',
-                                        fontWeight: 600
-                                    }}
-                                >
-                                    Register
-                                </Link>
                             </li>
                         </>
                     )}

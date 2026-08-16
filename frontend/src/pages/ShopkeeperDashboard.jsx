@@ -93,7 +93,7 @@ const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [successMsg, setSuccessMsg] = useState(null);
-    const [theme, setTheme] = useState(localStorage.getItem('appTheme') || 'light');
+    const [theme, setTheme] = useState(localStorage.getItem('appTheme') || 'dark');
 
     // Load Dashboard Parameters
     const loadDashboardData = async () => {
@@ -1134,21 +1134,37 @@ const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
                                     Choose your visual interface style preference. Your selection will auto-persist for subsequent visits.
                                 </p>
 
-                                <div style={{ display: 'flex', gap: '15px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
                                     <button
-                                        className={`btn ${theme === 'light' ? 'btn-primary' : 'btn-secondary'}`}
-                                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 20px' }}
+                                        className={`btn ${theme === 'light' ? 'btn-primary' : 'btn-outline'}`}
+                                        style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '8px',
+                                            padding: '10px 20px',
+                                            fontWeight: 600,
+                                            borderWidth: '2px'
+                                        }}
                                         onClick={() => setTheme('light')}
                                     >
-                                        <Sun size={16} /> Light Theme
+                                        Light ☀️
                                     </button>
 
+                                    <span style={{ fontSize: '1.2rem', color: 'var(--text-muted)' }}>↔</span>
+
                                     <button
-                                        className={`btn ${theme === 'dark' ? 'btn-primary' : 'btn-secondary'}`}
-                                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 20px' }}
+                                        className={`btn ${theme === 'dark' ? 'btn-primary' : 'btn-outline'}`}
+                                        style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '8px',
+                                            padding: '10px 20px',
+                                            fontWeight: 600,
+                                            borderWidth: '2px'
+                                        }}
                                         onClick={() => setTheme('dark')}
                                     >
-                                        <Moon size={16} /> Dark Theme
+                                        Dark 🌙
                                     </button>
                                 </div>
                             </div>
