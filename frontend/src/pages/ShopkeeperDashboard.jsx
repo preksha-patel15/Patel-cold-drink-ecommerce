@@ -8,6 +8,7 @@ import {
 } from '../services/api';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
+import ShopMap from '../components/ShopMap';
 import {
     User, MapPin, PlusCircle, LayoutGrid, ClipboardList,
     Tag, Settings, LogOut, CheckCircle, AlertTriangle,
@@ -532,19 +533,57 @@ const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
                                 </div>
                             </div>
 
-                            {/* Quick tasks shortcut card list */}
-                            <div className="glass-card" style={{ padding: '24px' }}>
-                                <h3 style={{ marginBottom: '15px' }}>Helpful Operations Shortcuts</h3>
-                                <div style={{ display: 'flex', gap: '15px', flexWrap: 'wrap' }}>
-                                    <button className="btn btn-primary" onClick={() => navigate('/shopkeeper/add-product')}>
-                                        Add New Product
-                                    </button>
-                                    <button className="btn btn-secondary" onClick={() => navigate('/shopkeeper/orders')}>
-                                        View Customer Orders
-                                    </button>
-                                    <button className="btn btn-secondary" onClick={() => navigate('/shopkeeper/offers')}>
-                                        Manage Promo Campaigns
-                                    </button>
+                            {/* Interactive Options Cards Grid */}
+                            <h3 style={{ marginTop: '35px', marginBottom: '15px', fontFamily: 'var(--font-heading)' }}>Helpful Operations Shortcuts</h3>
+                            <div className="dashboard-cards-grid">
+                                <div className="dashboard-card" onClick={() => navigate('/shopkeeper/profile')}>
+                                    <div className="dashboard-card-icon-wrapper">
+                                        <User size={24} />
+                                    </div>
+                                    <h4>Complete Profile</h4>
+                                    <p>Manage your administrative profile coordinates</p>
+                                </div>
+                                <div className="dashboard-card" onClick={() => navigate('/shopkeeper/location')}>
+                                    <div className="dashboard-card-icon-wrapper">
+                                        <MapPin size={24} />
+                                    </div>
+                                    <h4>Shop Location</h4>
+                                    <p>Configure shop address, coordinates & interactive map</p>
+                                </div>
+                                <div className="dashboard-card" onClick={() => navigate('/shopkeeper/add-product')}>
+                                    <div className="dashboard-card-icon-wrapper">
+                                        <PlusCircle size={24} />
+                                    </div>
+                                    <h4>Add Menu Item</h4>
+                                    <p>Introduce new refreshing drinks or desserts</p>
+                                </div>
+                                <div className="dashboard-card" onClick={() => navigate('/shopkeeper/manage-products')}>
+                                    <div className="dashboard-card-icon-wrapper">
+                                        <LayoutGrid size={24} />
+                                    </div>
+                                    <h4>Manage Menu</h4>
+                                    <p>Update product availability, rates & details</p>
+                                </div>
+                                <div className="dashboard-card" onClick={() => navigate('/shopkeeper/orders')}>
+                                    <div className="dashboard-card-icon-wrapper">
+                                        <ClipboardList size={24} />
+                                    </div>
+                                    <h4>Customer Orders</h4>
+                                    <p>View, accept, prepare and deliver orders</p>
+                                </div>
+                                <div className="dashboard-card" onClick={() => navigate('/shopkeeper/offers')}>
+                                    <div className="dashboard-card-icon-wrapper">
+                                        <Tag size={24} />
+                                    </div>
+                                    <h4>Promotional Offers</h4>
+                                    <p>Launch or delete active campaigns & deals</p>
+                                </div>
+                                <div className="dashboard-card" onClick={() => navigate('/shopkeeper/settings')}>
+                                    <div className="dashboard-card-icon-wrapper">
+                                        <Settings size={24} />
+                                    </div>
+                                    <h4>Settings</h4>
+                                    <p>Toggle theme switch & view profile details</p>
                                 </div>
                             </div>
                         </div>
@@ -618,88 +657,114 @@ const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
                     {activeSection === 'location' && (
                         <div className="glass-card" style={{ padding: '30px' }}>
                             <h2 style={{ fontSize: '1.8rem', marginBottom: '10px', fontFamily: 'var(--font-heading)' }}>
-                                Set Shop Location
+                                Configure Shop Location
                             </h2>
                             <p style={{ color: 'var(--text-muted)', marginBottom: '25px' }}>
-                                Set the store physical geographic parameters. This data will be fetched dynamically and displayed to customers on the location page.
+                                Set store physical details and geographic parameters. You can click on the map or drag the red marker to set coordinates automatically.
                             </p>
 
-                            <form onSubmit={handleLocationSubmit}>
-                                <div className="form-group" style={{ marginBottom: '20px' }}>
-                                    <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>Shop Address</label>
-                                    <input
-                                        type="text"
-                                        className="form-control"
-                                        placeholder="Opposite Town Hall, MG Road..."
-                                        value={shopLocation.address}
-                                        onChange={(e) => setShopLocation({ ...shopLocation, address: e.target.value })}
-                                        required
-                                    />
-                                </div>
-
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '20px' }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '40px' }}>
+                                {/* Form panel */}
+                                <form onSubmit={handleLocationSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
                                     <div className="form-group">
-                                        <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>City</label>
+                                        <label style={{ display: 'block', fontWeight: 650, marginBottom: '6px' }}>Shop Address</label>
                                         <input
                                             type="text"
                                             className="form-control"
-                                            value={shopLocation.city}
-                                            onChange={(e) => setShopLocation({ ...shopLocation, city: e.target.value })}
+                                            placeholder="Opposite Town Hall, MG Road..."
+                                            value={shopLocation.address}
+                                            onChange={(e) => setShopLocation({ ...shopLocation, address: e.target.value })}
                                             required
                                         />
                                     </div>
+
+                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
+                                        <div className="form-group">
+                                            <label style={{ display: 'block', fontWeight: 650, marginBottom: '6px' }}>City</label>
+                                            <input
+                                                type="text"
+                                                className="form-control"
+                                                value={shopLocation.city}
+                                                onChange={(e) => setShopLocation({ ...shopLocation, city: e.target.value })}
+                                                required
+                                            />
+                                        </div>
+                                        <div className="form-group">
+                                            <label style={{ display: 'block', fontWeight: 650, marginBottom: '6px' }}>State</label>
+                                            <input
+                                                type="text"
+                                                className="form-control"
+                                                value={shopLocation.state}
+                                                onChange={(e) => setShopLocation({ ...shopLocation, state: e.target.value })}
+                                                required
+                                            />
+                                        </div>
+                                    </div>
+
                                     <div className="form-group">
-                                        <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>State</label>
+                                        <label style={{ display: 'block', fontWeight: 650, marginBottom: '6px' }}>Pincode</label>
                                         <input
                                             type="text"
                                             className="form-control"
-                                            value={shopLocation.state}
-                                            onChange={(e) => setShopLocation({ ...shopLocation, state: e.target.value })}
+                                            value={shopLocation.pincode}
+                                            onChange={(e) => setShopLocation({ ...shopLocation, pincode: e.target.value })}
                                             required
                                         />
                                     </div>
-                                </div>
 
-                                <div className="form-group" style={{ marginBottom: '20px' }}>
-                                    <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>Pincode</label>
-                                    <input
-                                        type="text"
-                                        className="form-control"
-                                        value={shopLocation.pincode}
-                                        onChange={(e) => setShopLocation({ ...shopLocation, pincode: e.target.value })}
-                                        required
+                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
+                                        <div className="form-group">
+                                            <label style={{ display: 'block', fontWeight: 650, marginBottom: '6px' }}>Latitude</label>
+                                            <input
+                                                type="number"
+                                                step="any"
+                                                className="form-control"
+                                                placeholder="e.g. 22.3072"
+                                                value={shopLocation.latitude || ''}
+                                                onChange={(e) => setShopLocation({ ...shopLocation, latitude: e.target.value })}
+                                                required
+                                            />
+                                        </div>
+                                        <div className="form-group">
+                                            <label style={{ display: 'block', fontWeight: 650, marginBottom: '6px' }}>Longitude</label>
+                                            <input
+                                                type="number"
+                                                step="any"
+                                                className="form-control"
+                                                placeholder="e.g. 73.1812"
+                                                value={shopLocation.longitude || ''}
+                                                onChange={(e) => setShopLocation({ ...shopLocation, longitude: e.target.value })}
+                                                required
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <button type="submit" className="btn btn-primary" style={{ padding: '12px 24px', alignSelf: 'start', marginTop: '10px' }}>
+                                        Save Shop Parameters
+                                    </button>
+                                </form>
+
+                                {/* Map panel */}
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+                                    <h4 style={{ margin: 0, fontFamily: 'var(--font-heading)' }}>Interactive Map Selector</h4>
+                                    <ShopMap
+                                        latitude={shopLocation.latitude || 22.3072}
+                                        longitude={shopLocation.longitude || 73.1812}
+                                        address={shopLocation.address}
+                                        isEditable={true}
+                                        onLocationChange={(lat, lng) => {
+                                            setShopLocation(prev => ({
+                                                ...prev,
+                                                latitude: lat.toFixed(6),
+                                                longitude: lng.toFixed(6)
+                                            }));
+                                        }}
                                     />
+                                    <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: 0 }}>
+                                        💡 <strong>Tip:</strong> Click anywhere on the map or drag the pin to set the latitude and longitude instantly!
+                                    </p>
                                 </div>
-
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '25px' }}>
-                                    <div className="form-group">
-                                        <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>Latitude (Optional)</label>
-                                        <input
-                                            type="number"
-                                            step="any"
-                                            className="form-control"
-                                            placeholder="e.g. 22.556"
-                                            value={shopLocation.latitude || ''}
-                                            onChange={(e) => setShopLocation({ ...shopLocation, latitude: e.target.value })}
-                                        />
-                                    </div>
-                                    <div className="form-group">
-                                        <label style={{ display: 'block', fontWeight: 650, marginBottom: '8px' }}>Longitude (Optional)</label>
-                                        <input
-                                            type="number"
-                                            step="any"
-                                            className="form-control"
-                                            placeholder="e.g. 72.951"
-                                            value={shopLocation.longitude || ''}
-                                            onChange={(e) => setShopLocation({ ...shopLocation, longitude: e.target.value })}
-                                        />
-                                    </div>
-                                </div>
-
-                                <button type="submit" className="btn btn-primary" style={{ padding: '12px 24px' }}>
-                                    Save Shop Parameters
-                                </button>
-                            </form>
+                            </div>
                         </div>
                     )}
 

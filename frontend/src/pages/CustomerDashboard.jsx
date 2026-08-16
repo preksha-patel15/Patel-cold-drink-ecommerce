@@ -7,6 +7,7 @@ import {
 } from '../services/api';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
+import ShopMap from '../components/ShopMap';
 import {
     User, BookOpen, MapPin, History, Gift, Settings,
     LogOut, ShoppingCart, CheckCircle, AlertTriangle,
@@ -371,48 +372,75 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                     {/* 1. OVERVIEW SECTION */}
                     {activeSection === 'overview' && (
                         <div>
-                            <h2 style={{ fontSize: '2rem', marginBottom: '25px', fontFamily: 'var(--font-heading)' }}>
+                            <h2 style={{ fontSize: '2rem', marginBottom: '10px', fontFamily: 'var(--font-heading)' }}>
                                 Welcome to your Dashboard
                             </h2>
+                            <p style={{ color: 'var(--text-muted)', marginBottom: '25px' }}>
+                                Select one of the parameters below to configure your profile or browse Patel Cold Drink & Ice Cream.
+                            </p>
 
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '20px', marginBottom: '30px' }}>
-                                {/* Profile Widget */}
-                                <div className="glass-card" style={{ padding: '24px' }}>
-                                    <h4 style={{ marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        <User size={18} color="var(--primary-pink)" /> Profile Status
-                                    </h4>
-                                    {profile.profile_completed ? (
-                                        <p style={{ color: 'var(--secondary-mint)', fontWeight: 600 }}>✓ Profile Completed</p>
-                                    ) : (
-                                        <div>
-                                            <p style={{ color: '#ffbe3c', fontWeight: 600, marginBottom: '10px' }}>⚠ Complete Profile Required</p>
-                                            <button className="btn btn-secondary" style={{ padding: '6px 12.0px', fontSize: '0.8rem' }} onClick={() => navigate('/customer/profile')}>
-                                                Complete Now
-                                            </button>
-                                        </div>
-                                    )}
+                            {/* Summary Stats Row */}
+                            <div style={{ display: 'flex', gap: '15px', flexWrap: 'wrap', marginBottom: '30px' }}>
+                                <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-light)', padding: '10px 18px', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem' }}>
+                                    <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: profile.profile_completed ? 'var(--secondary-mint)' : '#ffbe3c' }}></span>
+                                    <span style={{ color: 'var(--text-muted)' }}>Profile:</span>
+                                    <strong style={{ color: 'var(--text-main)' }}>{profile.profile_completed ? 'Completed' : 'Action Required'}</strong>
                                 </div>
-
-                                {/* Cart Widget */}
-                                <div className="glass-card" style={{ padding: '24px' }}>
-                                    <h4 style={{ marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        <ShoppingCart size={18} color="var(--primary-pink)" /> Shopping Cart
-                                    </h4>
-                                    <p style={{ color: 'var(--text-main)' }}>{cart.length} items in your cart</p>
-                                    <button className="btn btn-primary" style={{ padding: '6px 12px', fontSize: '0.8rem', marginTop: '10px' }} onClick={() => navigate('/customer/cart')}>
-                                        View Cart
-                                    </button>
+                                <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-light)', padding: '10px 18px', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem' }}>
+                                    <ShoppingCart size={14} color="var(--primary-pink)" />
+                                    <span style={{ color: 'var(--text-muted)' }}>Cart:</span>
+                                    <strong style={{ color: 'var(--text-main)' }}>{cart.length} items</strong>
                                 </div>
+                                <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-light)', padding: '10px 18px', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem' }}>
+                                    <History size={14} color="var(--primary-pink)" />
+                                    <span style={{ color: 'var(--text-muted)' }}>Total Orders:</span>
+                                    <strong style={{ color: 'var(--text-main)' }}>{orders.length} placed</strong>
+                                </div>
+                            </div>
 
-                                {/* Orders Widget */}
-                                <div className="glass-card" style={{ padding: '24px' }}>
-                                    <h4 style={{ marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        <History size={18} color="var(--primary-pink)" /> Total Orders
-                                    </h4>
-                                    <p style={{ color: 'var(--text-main)' }}>{orders.length} orders placed</p>
-                                    <button className="btn btn-primary" style={{ padding: '6px 12px', fontSize: '0.8rem', marginTop: '10px' }} onClick={() => navigate('/customer/orders')}>
-                                        Order History
-                                    </button>
+                            {/* Interactive Options Cards Grid */}
+                            <div className="dashboard-cards-grid">
+                                <div className="dashboard-card" onClick={() => navigate('/customer/profile')}>
+                                    <div className="dashboard-card-icon-wrapper">
+                                        <User size={24} />
+                                    </div>
+                                    <h4>Complete Profile</h4>
+                                    <p>Manage your delivery coordinates & details</p>
+                                </div>
+                                <div className="dashboard-card" onClick={() => navigate('/customer/menu')}>
+                                    <div className="dashboard-card-icon-wrapper">
+                                        <BookOpen size={24} />
+                                    </div>
+                                    <h4>Check Menu</h4>
+                                    <p>Browse chilling fresh drinks & ice creams</p>
+                                </div>
+                                <div className="dashboard-card" onClick={() => navigate('/customer/location')}>
+                                    <div className="dashboard-card-icon-wrapper">
+                                        <MapPin size={24} />
+                                    </div>
+                                    <h4>Shop Location</h4>
+                                    <p>Find our physical location on real map</p>
+                                </div>
+                                <div className="dashboard-card" onClick={() => navigate('/customer/orders')}>
+                                    <div className="dashboard-card-icon-wrapper">
+                                        <History size={24} />
+                                    </div>
+                                    <h4>Order History</h4>
+                                    <p>Track your past and pending order statuses</p>
+                                </div>
+                                <div className="dashboard-card" onClick={() => navigate('/customer/offers')}>
+                                    <div className="dashboard-card-icon-wrapper">
+                                        <Gift size={24} />
+                                    </div>
+                                    <h4>Special Offers</h4>
+                                    <p>Maximize savings with current discounts</p>
+                                </div>
+                                <div className="dashboard-card" onClick={() => navigate('/customer/settings')}>
+                                    <div className="dashboard-card-icon-wrapper">
+                                        <Settings size={24} />
+                                    </div>
+                                    <h4>App Settings</h4>
+                                    <p>Modify light/dark preferences & account credentials</p>
                                 </div>
                             </div>
 
@@ -721,48 +749,56 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                                 Shop Location
                             </h2>
 
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '30px' }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '30px' }}>
                                 <div>
-                                    <h4 style={{ color: 'var(--primary-pink)', fontSize: '1.2rem', marginBottom: '10px' }}>
-                                        {shopLocation.shop_name || 'Patel Cold Drink & Ice Cream'}
-                                    </h4>
-                                    <p style={{ display: 'flex', alignItems: 'start', gap: '8px', marginBottom: '15px' }}>
-                                        <MapPin size={18} style={{ color: 'var(--primary-pink)', flexShrink: 0, marginTop: '3px' }} />
-                                        <span>
-                                            {shopLocation.address || 'MG Road, Anand'}, <br />
-                                            {shopLocation.city || 'Anand'} - {shopLocation.pincode || '388001'}, <br />
-                                            {shopLocation.state || 'Gujarat'}
-                                        </span>
-                                    </p>
+                                    <h3 style={{ color: 'var(--primary-pink)', fontSize: '1.4rem', marginBottom: '15px', fontFamily: 'var(--font-heading)' }}>
+                                        Patel Cold Drink & Ice Cream
+                                    </h3>
 
-                                    {shopLocation.mobile_number && (
-                                        <p style={{ fontSize: '0.95rem', color: 'var(--text-main)', marginBottom: '10px' }}>
-                                            <strong>Mobile:</strong> {shopLocation.mobile_number}
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '15px', marginBottom: '20px', background: 'var(--bg-cream)', padding: '20px', borderRadius: '15px', border: '1px solid var(--border-light)' }}>
+                                        <p style={{ margin: 0, fontSize: '0.95rem', color: 'var(--text-main)' }}>
+                                            <strong>📍 Full Address:</strong> <br />
+                                            {shopLocation.address || 'Opposite Town Hall, MG Road'}
                                         </p>
-                                    )}
+                                        <p style={{ margin: 0, fontSize: '0.95rem', color: 'var(--text-main)' }}>
+                                            <strong>🏙 City:</strong> <br />
+                                            {shopLocation.city || 'Anand'}
+                                        </p>
+                                        <p style={{ margin: 0, fontSize: '0.95rem', color: 'var(--text-main)' }}>
+                                            <strong>🏛 State:</strong> <br />
+                                            {shopLocation.state || 'Gujarat'}
+                                        </p>
+                                        <p style={{ margin: 0, fontSize: '0.95rem', color: 'var(--text-main)' }}>
+                                            <strong>📮 Pincode:</strong> <br />
+                                            {shopLocation.pincode || '388001'}
+                                        </p>
+                                    </div>
 
-                                    <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                                        <strong>Hours:</strong> 10:00 AM - 10:00 PM <br />
-                                        Enjoy freezing cold sodas, coco milkshakes, and fresh scooped traditional ice creams at our shop location!
-                                    </p>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '15px', marginBottom: '20px' }}>
+                                        <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+                                            Latitude: <strong>{shopLocation.latitude || '22.307200'}</strong> | Longitude: <strong>{shopLocation.longitude || '73.181200'}</strong>
+                                        </span>
+
+                                        <a
+                                            href={`https://www.google.com/maps/search/?api=1&query=${shopLocation.latitude || '22.307200'},${shopLocation.longitude || '73.181200'}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="btn btn-primary"
+                                            style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', textDecoration: 'none' }}
+                                        >
+                                            📍 Open in Google Maps
+                                        </a>
+                                    </div>
                                 </div>
 
-                                {/* Map placeholder */}
-                                <div style={{ background: '#f5f5f5', borderRadius: '15px', height: '220px', position: 'relative', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px dashed rgba(0,0,0,0.1)' }}>
-
-                                    {/* Grid lines simulating a map */}
-                                    <div style={{ position: 'absolute', width: '100%', height: '100%', opacity: 0.1, backgroundImage: 'linear-gradient(to right, grey 1px, transparent 1px), linear-gradient(to bottom, grey 1px, transparent 1px)', backgroundSize: '20px 20px' }}></div>
-
-                                    <div style={{ textAlign: 'center', zIndex: 5, padding: '20px' }}>
-                                        <div style={{ display: 'inline-block', padding: '12px', borderRadius: '50%', background: 'rgba(255, 87, 127, 0.1)', color: 'var(--primary-pink)', animation: 'pulse 2s infinite', marginBottom: '10px' }}>
-                                            <MapPin size={24} />
-                                        </div>
-                                        <p style={{ fontWeight: 'bold', margin: '0 0 5px' }}>Map View Placeholder</p>
-                                        <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                                            Latitude: {shopLocation.latitude || '22.556000'} <br />
-                                            Longitude: {shopLocation.longitude || '72.951000'}
-                                        </span>
-                                    </div>
+                                <div style={{ minHeight: '350px' }}>
+                                    <h4 style={{ marginBottom: '15px', fontFamily: 'var(--font-heading)' }}>Interactive Real Map</h4>
+                                    <ShopMap
+                                        latitude={shopLocation.latitude || '22.307200'}
+                                        longitude={shopLocation.longitude || '73.181200'}
+                                        address={shopLocation.address}
+                                        isEditable={false}
+                                    />
                                 </div>
                             </div>
                         </div>

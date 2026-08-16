@@ -20,21 +20,21 @@ const Hero = () => {
                 <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#ff577f" strokeWidth="2">
                     <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
                 </svg>
-                <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#3a221d', marginLeft: '5px' }}>Soda Pop</span>
+                <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-main)', marginLeft: '5px' }}>Soda Pop</span>
             </div>
 
             <div className="floating-element float-2">
                 <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#2cca9b" strokeWidth="2">
                     <path d="M12 22a7 7 0 0 0 7-7c0-2-3-6-7-11-4 5-7 9-7 11a7 7 0 0 0 7 7z" />
                 </svg>
-                <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#3a221d', marginLeft: '5px' }}>Fresh Mint</span>
+                <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-main)', marginLeft: '5px' }}>Fresh Mint</span>
             </div>
 
             <div className="floating-element float-3">
                 <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#ffbe3c" strokeWidth="2">
                     <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
                 </svg>
-                <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#3a221d', marginLeft: '5px' }}>Gelato Scoop</span>
+                <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-main)', marginLeft: '5px' }}>Ice cream</span>
             </div>
 
             <div className="floating-element float-4">
@@ -43,7 +43,7 @@ const Hero = () => {
                     <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z" />
                     <path d="M6 1v3M10 1v3M14 1v3" />
                 </svg>
-                <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#3a221d', marginLeft: '5px' }}>Milkshakes</span>
+                <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-main)', marginLeft: '5px' }}>Milkshakes</span>
             </div>
 
             {/* Left Side: Woman enjoying a Mocktail */}
@@ -105,8 +105,29 @@ const Hero = () => {
 
             {/* Center: Branding & Catchy actions */}
             <div className="hero-center">
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '6px 16px', background: 'rgba(255, 87, 127, 0.1)', color: 'var(--primary-pink)', borderRadius: '30px', fontSize: '0.85rem', fontWeight: 600, marginBottom: '20px' }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '6px 16px', background: 'rgba(255, 87, 127, 0.1)', color: 'var(--primary-pink)', borderRadius: '30px', fontSize: '0.85rem', fontWeight: 600, marginBottom: '15px' }}>
                     <Sparkles size={16} /> Welcome to Sweet Paradise
+                </div>
+                <div>
+                    <div className="soda-pop-brand-tag" style={{
+                        fontFamily: 'var(--font-heading)',
+                        fontSize: '1.15rem',
+                        fontWeight: '800',
+                        color: 'var(--primary-pink)',
+                        letterSpacing: '5px',
+                        textTransform: 'uppercase',
+                        marginBottom: '15px',
+                        background: 'rgba(211, 123, 140, 0.12)',
+                        padding: '6px 20px',
+                        borderRadius: '25px',
+                        display: 'inline-block',
+                        border: '1.5px solid var(--primary-pink)',
+                        textShadow: '0 1px 2px rgba(0, 0, 0, 0.15)',
+                        boxShadow: 'var(--shadow-sm)',
+                        lineHeight: '1'
+                    }}>
+                        🍹 SODA POP 🍹
+                    </div>
                 </div>
                 <h1>PATEL COLD DRINK <br /> & ICE CREAM</h1>
                 <p className="hero-tagline">"Refreshing Moments, Delicious Memories!"</p>
