@@ -43,6 +43,7 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
 
     const [menu, setMenu] = useState({});
     const [cart, setCart] = useState([]);
+    const [customerNote, setCustomerNote] = useState('');
     const [orders, setOrders] = useState([]);
     const [offers, setOffers] = useState([]);
     const [shopLocation, setShopLocation] = useState({});
@@ -164,7 +165,7 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
         const newCart = cart.map((item) => {
             if (item.product.id === productId) {
                 const newQty = item.quantity + delta;
-                return newQty > 0 ? { ...item, quantity: newQty } : item;
+                return newQty > 0 ? { ...item, quantity: newQty } : null;
             }
             return item;
         }).filter(Boolean);
@@ -202,12 +203,14 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                 items: cart.map(item => ({
                     product_id: item.product.id,
                     quantity: item.quantity
-                }))
+                })),
+                customer_note: customerNote.trim() || undefined
             };
 
             const newOrderObj = await createOrder(orderPayload);
             setSuccessMsg("Order placed successfully! Status: PENDING");
             syncCart([]); // Clear cart
+            setCustomerNote(''); // Clear note
 
             // Refresh Orders history
             const freshOrders = await getOrders();
@@ -566,13 +569,50 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                                                                 ₹{prod.price}
                                                             </span>
 
-                                                            <button
-                                                                className="btn btn-primary"
-                                                                style={{ padding: '6px 12px', fontSize: '0.8rem' }}
-                                                                onClick={() => addToCart(prod)}
-                                                            >
-                                                                Add to Cart
-                                                            </button>
+                                                            {(() => {
+                                                                const cartItem = cart.find(item => item.product.id === prod.id);
+                                                                const qty = cartItem ? cartItem.quantity : 0;
+                                                                if (qty === 0) {
+                                                                    return (
+                                                                        <button
+                                                                            className="btn btn-primary"
+                                                                            style={{ padding: '6px 12px', fontSize: '0.8rem' }}
+                                                                            onClick={() => addToCart(prod)}
+                                                                        >
+                                                                            Add to Cart
+                                                                        </button>
+                                                                    );
+                                                                }
+                                                                return (
+                                                                    <div className="menu-qty-control">
+                                                                        <button
+                                                                            className="menu-qty-btn"
+                                                                            onClick={() => {
+                                                                                const existingIndex = cart.findIndex(item => item.product.id === prod.id);
+                                                                                if (existingIndex > -1) {
+                                                                                    const newCart = [...cart];
+                                                                                    const newQty = newCart[existingIndex].quantity - 1;
+                                                                                    if (newQty > 0) {
+                                                                                        newCart[existingIndex].quantity = newQty;
+                                                                                        syncCart(newCart);
+                                                                                    } else {
+                                                                                        removeFromCart(prod.id);
+                                                                                    }
+                                                                                }
+                                                                            }}
+                                                                        >
+                                                                            −
+                                                                        </button>
+                                                                        <span className="menu-qty-val">{qty}</span>
+                                                                        <button
+                                                                            className="menu-qty-btn"
+                                                                            onClick={() => addToCart(prod)}
+                                                                        >
+                                                                            +
+                                                                        </button>
+                                                                    </div>
+                                                                );
+                                                            })()}
                                                         </div>
                                                     </div>
                                                 </div>
@@ -601,64 +641,97 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                                 </div>
                             ) : (
                                 <div>
-                                    <div style={{ borderBottom: '1px solid rgba(0,0,0,0.05)', pb: '10px', marginBottom: '15px' }}>
+                                    <div style={{ borderBottom: '1px solid rgba(0,0,0,0.05)', marginBottom: '25px' }}>
                                         {cart.map((item) => (
                                             <div
                                                 key={item.product.id}
-                                                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '15px 0', borderBottom: '1px solid #f8f8f8' }}
+                                                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '15px 0', borderBottom: '1px solid var(--border-light)', flexWrap: 'wrap', gap: '15px' }}
                                             >
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '15px', flex: 1 }}>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '15px', flex: 1, minWidth: '220px' }}>
                                                     {item.product.image ? (
-                                                        <img src={item.product.image} alt={item.product.name} style={{ width: '60px', height: '60px', borderRadius: '8px', objectFit: 'cover' }} />
+                                                        <img src={item.product.image} alt={item.product.name} style={{ width: '70px', height: '70px', borderRadius: '10px', objectFit: 'cover', border: '1px solid var(--border-light)' }} />
                                                     ) : (
-                                                        <div style={{ width: '60px', height: '60px', borderRadius: '8px', backgroundColor: '#ffe9ef', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                                            <ShoppingCart size={20} color="var(--primary-pink)" />
+                                                        <div style={{ width: '70px', height: '70px', borderRadius: '10px', backgroundColor: '#ffe9ef', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--border-light)' }}>
+                                                            <ShoppingCart size={24} color="var(--primary-pink)" />
                                                         </div>
                                                     )}
                                                     <div>
-                                                        <h4 style={{ fontSize: '1.1rem', margin: 0 }}>{item.product.name}</h4>
-                                                        <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: '4px 0 0' }}>₹{item.product.price} each</p>
+                                                        <h4 style={{ fontSize: '1.1rem', margin: 0, color: 'var(--text-main)' }}>{item.product.name}</h4>
+                                                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginTop: '4px' }}>
+                                                            <span style={{ fontSize: '0.7rem', background: 'rgba(255, 87, 127, 0.1)', color: 'var(--primary-pink)', padding: '2px 8px', borderRadius: '12px', fontWeight: 600 }}>
+                                                                {item.product.category_display || item.product.category}
+                                                            </span>
+                                                            <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                                                                ₹{item.product.price} each
+                                                            </span>
+                                                        </div>
                                                     </div>
                                                 </div>
 
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '20px', justifyContent: 'space-between', flexWrap: 'wrap' }}>
                                                     {/* Qty edit buttons */}
-                                                    <div style={{ display: 'inline-flex', alignItems: 'center', background: '#f5f5f5', borderRadius: '8px' }}>
+                                                    <div className="menu-qty-control">
                                                         <button
+                                                            className="menu-qty-btn"
                                                             onClick={() => updateQuantity(item.product.id, -1)}
-                                                            style={{ border: 'none', background: 'transparent', padding: '6px 10px', cursor: 'pointer' }}
+                                                            title="Decrease quantity"
                                                         >
-                                                            <Minus size={14} />
+                                                            −
                                                         </button>
-                                                        <span style={{ padding: '0 8px', fontWeight: 'bold' }}>{item.quantity}</span>
+                                                        <span className="menu-qty-val">{item.quantity}</span>
                                                         <button
+                                                            className="menu-qty-btn"
                                                             onClick={() => updateQuantity(item.product.id, 1)}
-                                                            style={{ border: 'none', background: 'transparent', padding: '6px 10px', cursor: 'pointer' }}
+                                                            title="Increase quantity"
                                                         >
-                                                            <Plus size={14} />
+                                                            +
                                                         </button>
                                                     </div>
 
-                                                    <span style={{ fontWeight: 'bold', minWidth: '80px', textAlign: 'right' }}>
-                                                        ₹{(Number(item.product.price) * item.quantity).toFixed(2)}
-                                                    </span>
+                                                    <div style={{ textAlign: 'right', minWidth: '120px' }}>
+                                                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                                                            ₹{item.product.price} × {item.quantity}
+                                                        </div>
+                                                        <span style={{ fontWeight: 'bold', color: 'var(--primary-pink)', fontSize: '1rem' }}>
+                                                            Subtotal: ₹{(Number(item.product.price) * item.quantity).toFixed(2)}
+                                                        </span>
+                                                    </div>
 
                                                     <button
                                                         onClick={() => removeFromCart(item.product.id)}
-                                                        style={{ border: 'none', background: 'transparent', color: '#ff7695', cursor: 'pointer' }}
+                                                        style={{ border: 'none', background: 'transparent', color: '#ff7695', cursor: 'pointer', padding: '5px' }}
+                                                        title="Remove from Cart"
                                                     >
-                                                        <Trash2 size={18} />
+                                                        <Trash2 size={20} />
                                                     </button>
                                                 </div>
                                             </div>
                                         ))}
                                     </div>
 
+                                    {/* Order Note Area */}
+                                    <div style={{ marginBottom: '25px' }}>
+                                        <label htmlFor="customer-note-textarea" style={{ display: 'block', fontWeight: 600, marginBottom: '8px', color: 'var(--text-main)' }}>
+                                            Order Note / Special Instructions
+                                        </label>
+                                        <textarea
+                                            id="customer-note-textarea"
+                                            className="form-control"
+                                            placeholder="Anything you want to tell the shopkeeper? Write it here..."
+                                            value={customerNote}
+                                            onChange={(e) => setCustomerNote(e.target.value)}
+                                            style={{ minHeight: '90px', resize: 'vertical', borderRadius: '12px', padding: '12px', width: '100%' }}
+                                        ></textarea>
+                                        <small style={{ color: 'var(--text-muted)', display: 'block', marginTop: '4px' }}>
+                                            Optional: Less ice, extra chocolate, no sugar, etc.
+                                        </small>
+                                    </div>
+
                                     {/* Summary Block */}
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '30px 0' }}>
-                                        <span style={{ fontSize: '1.2rem', fontWeight: 600 }}>Total Order Amount:</span>
-                                        <span style={{ fontSize: '1.8rem', fontWeight: 'bold', color: 'var(--primary-pink)' }}>
-                                            ₹{getCartTotal()}
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '30px 0', borderTop: '1px solid var(--border-light)', paddingTop: '20px' }}>
+                                        <span style={{ fontSize: '1.2rem', fontWeight: 600, color: 'var(--text-main)' }}>Total Amount:</span>
+                                        <span style={{ fontSize: '2rem', fontWeight: 'bold', color: 'var(--primary-pink)' }}>
+                                            Total Amount: ₹{getCartTotal()}
                                         </span>
                                     </div>
 
@@ -668,7 +741,7 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                                         </button>
 
                                         <button className="btn btn-primary" style={{ flex: 1 }} onClick={handlePlaceOrder}>
-                                            Place Order (Cash on Delivery)
+                                            Place Order
                                         </button>
                                     </div>
                                 </div>
@@ -727,6 +800,25 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                                                         </div>
                                                     ))}
                                                 </div>
+
+                                                {order.customer_note && (
+                                                    <div style={{
+                                                        marginTop: '12px',
+                                                        padding: '12px',
+                                                        borderRadius: '8px',
+                                                        background: 'var(--bg-cream)',
+                                                        border: '1px solid var(--border-light)',
+                                                        fontSize: '0.9rem',
+                                                        marginBottom: '12px'
+                                                    }}>
+                                                        <strong style={{ color: 'var(--primary-pink)', display: 'block', marginBottom: '4px' }}>
+                                                            Special Instructions:
+                                                        </strong>
+                                                        <span style={{ color: 'var(--text-main)', fontStyle: 'italic' }}>
+                                                            "{order.customer_note}"
+                                                        </span>
+                                                    </div>
+                                                )}
 
                                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid #f8f8f8', paddingTop: '12px', marginTop: '12px' }}>
                                                     <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Payment: Cash on Delivery</span>
