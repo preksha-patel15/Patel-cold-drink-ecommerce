@@ -982,8 +982,8 @@ const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
                                                 </div>
 
                                                 {/* Customer Metadata */}
-                                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '15px', background: '#fafafa', padding: '12px', borderRadius: '8px', marginBottom: '15px', fontSize: '0.9rem' }}>
-                                                    <p style={{ margin: 0 }}><strong>Customer Name:</strong> {order.customer_name || 'N/A'}</p>
+                                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '15px', background: 'var(--bg-cream)', border: '1px solid var(--border-light)', padding: '12px', borderRadius: '8px', marginBottom: '15px', fontSize: '0.9rem', color: 'var(--text-main)' }}>
+                                                    <p style={{ margin: 0 }}><strong>Customer:</strong> {order.customer_name || 'N/A'} ({order.customer_username || 'N/A'})</p>
                                                     <p style={{ margin: 0 }}><strong>Phone No:</strong> {order.customer_phone || 'N/A'}</p>
                                                     <p style={{ margin: 0, gridColumn: 'span 2' }}>
                                                         <strong>Shipping Address:</strong> {order.customer_address || 'N/A'}
@@ -992,14 +992,36 @@ const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
 
                                                 {/* Items */}
                                                 <div style={{ marginBottom: '15px' }}>
-                                                    <h5 style={{ margin: '0 0 8px' }}>Ordered Items:</h5>
+                                                    <h5 style={{ margin: '0 0 8px', color: 'var(--text-main)' }}>Ordered Items:</h5>
                                                     {order.items && order.items.map((item) => (
-                                                        <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem', marginBottom: '5px' }}>
-                                                            <span>{item.product_name} <strong>x {item.quantity}</strong></span>
+                                                        <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem', marginBottom: '5px', color: 'var(--text-main)' }}>
+                                                            <span>{item.product_name} <strong>x {item.quantity}</strong> <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>(₹{item.price} each)</span></span>
                                                             <span>₹{(Number(item.price) * item.quantity).toFixed(2)}</span>
                                                         </div>
                                                     ))}
                                                 </div>
+
+                                                {/* Customer Note */}
+                                                {order.customer_note && (
+                                                    <div style={{
+                                                        marginTop: '12px',
+                                                        padding: '12.5px',
+                                                        borderRadius: '8px',
+                                                        backgroundColor: 'var(--bg-cream)',
+                                                        border: '1px solid var(--border-light)',
+                                                        fontSize: '0.9rem',
+                                                        marginBottom: '15px',
+                                                        borderLeft: '4px solid var(--primary-pink)',
+                                                        textAlign: 'left'
+                                                    }}>
+                                                        <strong style={{ color: 'var(--primary-pink)', display: 'block', marginBottom: '4px' }}>
+                                                            Customer Note:
+                                                        </strong>
+                                                        <span style={{ color: 'var(--text-main)', fontStyle: 'italic' }}>
+                                                            "{order.customer_note}"
+                                                        </span>
+                                                    </div>
+                                                )}
 
                                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid #f8f8f8', paddingTop: '15px' }}>
                                                     <span style={{ fontSize: '1.1rem', fontWeight: 'bold', color: 'var(--primary-pink)' }}>

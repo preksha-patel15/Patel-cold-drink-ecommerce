@@ -986,18 +986,122 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                                 </div>
                             </div>
 
-                            {/* Account properties display */}
-                            <div>
-                                <h4 style={{ marginBottom: '10px' }}>Credentials Information</h4>
-                                <p style={{ fontSize: '0.95rem', margin: '4px 0' }}>
-                                    <strong>Username:</strong> {localStorage.getItem('username')}
-                                </p>
-                                <p style={{ fontSize: '0.95rem', margin: '4px 0' }}>
-                                    <strong>Email/Login:</strong> {localStorage.getItem('email')}
-                                </p>
-                                <p style={{ fontSize: '0.95rem', margin: '4px 0' }}>
-                                    <strong>Role:</strong> CUSTOMER
-                                </p>
+                            {/* Account properties display/edit */}
+                            <div style={{ marginTop: '30px', borderTop: '1px solid rgba(0,0,0,0.05)', paddingTop: '20px' }}>
+                                <h3 style={{ fontSize: '1.4rem', marginBottom: '15px', fontFamily: 'var(--font-heading)', color: 'var(--text-main)' }}>
+                                    Account Information
+                                </h3>
+
+                                <form onSubmit={async (e) => {
+                                    e.preventDefault();
+                                    setSuccessMsg(null);
+                                    setError(null);
+
+                                    if (!profile.full_name?.trim() || !profile.mobile_number?.trim() || !profile.address?.trim()) {
+                                        setError("Please fill out Name, Mobile and Address.");
+                                        return;
+                                    }
+
+                                    try {
+                                        const payload = {
+                                            username: profile.username,
+                                            email: profile.email,
+                                            full_name: profile.full_name,
+                                            mobile_number: profile.mobile_number,
+                                            address: profile.address
+                                        };
+                                        const updated = await updateMyProfile(payload);
+                                        setProfile(updated);
+                                        setSuccessMsg("Settings updated successfully!");
+
+                                        // Sync localStorage keys
+                                        if (updated.username) localStorage.setItem('username', updated.username);
+                                        if (updated.email) localStorage.setItem('email', updated.email);
+                                        if (updated.full_name) localStorage.setItem('full_name', updated.full_name);
+
+                                        window.dispatchEvent(new Event('storage'));
+                                    } catch (err) {
+                                        console.error(err);
+                                        if (err.response && err.response.data) {
+                                            const errors = err.response.data;
+                                            if (typeof errors === 'object') {
+                                                const firstErrKey = Object.keys(errors)[0];
+                                                const firstErrVal = errors[firstErrKey];
+                                                setError(`${firstErrKey}: ${Array.isArray(firstErrVal) ? firstErrVal[0] : firstErrVal}`);
+                                            } else {
+                                                setError(err.response.data.error || "Failed to update profile settings.");
+                                            }
+                                        } else {
+                                            setError("Failed to update account settings.");
+                                        }
+                                    }
+                                }}>
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '20px' }}>
+                                        <div className="form-group">
+                                            <label style={{ display: 'block', fontWeight: 600, marginBottom: '8px', color: 'var(--text-main)' }}>Name</label>
+                                            <input
+                                                type="text"
+                                                className="form-control"
+                                                value={profile.full_name || ''}
+                                                onChange={(e) => setProfile({ ...profile, full_name: e.target.value })}
+                                                placeholder="Enter your full name"
+                                                required
+                                            />
+                                        </div>
+
+                                        <div className="form-group">
+                                            <label style={{ display: 'block', fontWeight: 600, marginBottom: '8px', color: 'var(--text-main)' }}>Username</label>
+                                            <input
+                                                type="text"
+                                                className="form-control"
+                                                value={profile.username || ''}
+                                                onChange={(e) => setProfile({ ...profile, username: e.target.value })}
+                                                placeholder="Enter username"
+                                                required
+                                            />
+                                        </div>
+
+                                        <div className="form-group">
+                                            <label style={{ display: 'block', fontWeight: 600, marginBottom: '8px', color: 'var(--text-main)' }}>Email</label>
+                                            <input
+                                                type="email"
+                                                className="form-control"
+                                                value={profile.email || ''}
+                                                onChange={(e) => setProfile({ ...profile, email: e.target.value })}
+                                                placeholder="Enter email address"
+                                                required
+                                            />
+                                        </div>
+
+                                        <div className="form-group">
+                                            <label style={{ display: 'block', fontWeight: 600, marginBottom: '8px', color: 'var(--text-main)' }}>Mobile Number</label>
+                                            <input
+                                                type="tel"
+                                                className="form-control"
+                                                value={profile.mobile_number || ''}
+                                                onChange={(e) => setProfile({ ...profile, mobile_number: e.target.value })}
+                                                placeholder="Enter mobile number"
+                                                required
+                                            />
+                                        </div>
+
+                                        <div className="form-group" style={{ gridColumn: 'span 2' }}>
+                                            <label style={{ display: 'block', fontWeight: 600, marginBottom: '8px', color: 'var(--text-main)' }}>Address</label>
+                                            <textarea
+                                                className="form-control"
+                                                value={profile.address || ''}
+                                                onChange={(e) => setProfile({ ...profile, address: e.target.value })}
+                                                placeholder="Enter complete office/delivery address details"
+                                                style={{ minHeight: '80px', resize: 'vertical' }}
+                                                required
+                                            ></textarea>
+                                        </div>
+                                    </div>
+
+                                    <button type="submit" className="btn btn-primary" style={{ marginTop: '20px', padding: '10px 24px' }}>
+                                        Save Changes
+                                    </button>
+                                </form>
                             </div>
                         </div>
                     )}
