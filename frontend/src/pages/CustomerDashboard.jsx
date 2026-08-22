@@ -48,11 +48,82 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
     const [offers, setOffers] = useState([]);
     const [shopLocation, setShopLocation] = useState({});
 
+    // Menu search and filters state
+    const [searchTerm, setSearchTerm] = useState('');
+    const [selectedCategory, setSelectedCategory] = useState('All');
+    const [priceRange, setPriceRange] = useState({ min: 0, max: 500 });
+
+    const getAllProducts = () => {
+        let all = [];
+        Object.keys(menu).forEach(cat => {
+            if (Array.isArray(menu[cat])) {
+                all = [...all, ...menu[cat]];
+            }
+        });
+        return all;
+    };
+
+    const getFilteredProducts = () => {
+        const productsList = getAllProducts();
+        return productsList.filter(prod => {
+            const matchSearch = searchTerm.trim() === '' ||
+                prod.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                prod.description?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                (prod.category_display || prod.category)?.toLowerCase().includes(searchTerm.toLowerCase());
+
+            const matchCategory = selectedCategory === 'All' ||
+                prod.category === selectedCategory ||
+                prod.category_display?.toLowerCase() === selectedCategory.toLowerCase();
+
+            const price = parseFloat(prod.price) || 0;
+            const matchPrice = price >= priceRange.min && price <= priceRange.max;
+
+            return matchSearch && matchCategory && matchPrice;
+        });
+    };
+
+    const filteredProducts = getFilteredProducts();
+    const groupedFiltered = {};
+    filteredProducts.forEach(prod => {
+        const catLabel = prod.category_display || prod.category;
+        if (!groupedFiltered[catLabel]) {
+            groupedFiltered[catLabel] = [];
+        }
+        groupedFiltered[catLabel].push(prod);
+    });
+
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [successMsg, setSuccessMsg] = useState(null);
     const [profileMessage, setProfileMessage] = useState(null);
     const [theme, setTheme] = useState(localStorage.getItem('appTheme') || 'dark');
+
+    useEffect(() => {
+        if (error) {
+            const timer = setTimeout(() => {
+                setError(null);
+            }, 3000);
+            return () => clearTimeout(timer);
+        }
+    }, [error]);
+
+    useEffect(() => {
+        if (successMsg) {
+            const timer = setTimeout(() => {
+                setSuccessMsg(null);
+            }, 3000);
+            return () => clearTimeout(timer);
+        }
+    }, [successMsg]);
+
+    useEffect(() => {
+        if (profileMessage) {
+            const timer = setTimeout(() => {
+                setProfileMessage(null);
+            }, 3000);
+            return () => clearTimeout(timer);
+        }
+    }, [profileMessage]);
 
     // Load baseline parameters
     useEffect(() => {
@@ -535,91 +606,261 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                                     <p style={{ color: 'var(--text-muted)' }}>There are currently no products available in the menu.</p>
                                 </div>
                             ) : (
-                                Object.keys(menu).map((catName) => (
-                                    <div key={catName} style={{ marginBottom: '40px' }}>
-                                        <h3 style={{ fontSize: '1.5rem', color: 'var(--primary-pink)', borderBottom: '2px solid rgba(255, 87, 127, 0.1)', paddingBottom: '8px', marginBottom: '20px' }}>
-                                            {catName}
-                                        </h3>
+                                <>
+                                    {/* Search and Filters panel */}
+                                    <div className="glass-card" style={{ padding: '24px', marginBottom: '35px', borderRadius: '16px', border: '1px solid var(--border-light)' }}>
+                                        <div style={{
+                                            display: 'grid',
+                                            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                                            gap: '20px',
+                                            alignItems: 'end'
+                                        }}>
+                                            {/* Search Bar */}
+                                            <div className="form-group" style={{ margin: 0 }}>
+                                                <label htmlFor="menuSearch" style={{ display: 'block', fontWeight: '700', marginBottom: '8px', fontSize: '0.9rem', color: 'var(--text-main)' }}>
+                                                    Search
+                                                </label>
+                                                <div style={{ position: 'relative' }}>
+                                                    <input
+                                                        type="text"
+                                                        id="menuSearch"
+                                                        className="form-control"
+                                                        style={{ paddingLeft: '40px', paddingRight: '40px', width: '100%' }}
+                                                        placeholder="Search drinks, ice cream, milkshake..."
+                                                        value={searchTerm}
+                                                        onChange={(e) => setSearchTerm(e.target.value)}
+                                                    />
+                                                    <span style={{ position: 'absolute', left: '14px', top: '14px', color: 'var(--text-muted)', fontSize: '1rem' }}>🔍</span>
+                                                    {searchTerm && (
+                                                        <button
+                                                            onClick={() => setSearchTerm('')}
+                                                            style={{
+                                                                position: 'absolute',
+                                                                right: '12px',
+                                                                top: '12px',
+                                                                background: 'none',
+                                                                border: 'none',
+                                                                color: 'var(--text-muted)',
+                                                                cursor: 'pointer',
+                                                                fontSize: '1rem',
+                                                                fontWeight: 'bold',
+                                                                padding: '2px 6px'
+                                                            }}
+                                                            aria-label="Clear search"
+                                                        >
+                                                            ✕
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
 
-                                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px' }}>
-                                            {menu[catName].map((prod) => (
-                                                <div key={prod.id} className="glass-card" style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
-                                                    <div style={{ height: '180px', width: '100%', overflow: 'hidden', position: 'relative' }}>
-                                                        {prod.image ? (
-                                                            <img
-                                                                src={prod.image}
-                                                                alt={prod.name}
-                                                                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                                                            />
-                                                        ) : (
-                                                            <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffe9ef', color: 'var(--primary-pink)' }}>
-                                                                <Gift size={40} />
-                                                            </div>
-                                                        )}
-                                                    </div>
+                                            {/* Category Filter */}
+                                            <div className="form-group" style={{ margin: 0 }}>
+                                                <label htmlFor="categoryFilter" style={{ display: 'block', fontWeight: '700', marginBottom: '8px', fontSize: '0.9rem', color: 'var(--text-main)' }}>
+                                                    Category
+                                                </label>
+                                                <select
+                                                    id="categoryFilter"
+                                                    className="form-control"
+                                                    value={selectedCategory}
+                                                    onChange={(e) => setSelectedCategory(e.target.value)}
+                                                    style={{ cursor: 'pointer', width: '100%' }}
+                                                >
+                                                    <option value="All">All Categories</option>
+                                                    <option value="COLD_DRINK">Cold Drink</option>
+                                                    <option value="ICE_CREAM">Ice Cream</option>
+                                                    <option value="COCO">Coco</option>
+                                                    <option value="MILKSHAKE">Milkshake</option>
+                                                    <option value="LASSI">Lassi</option>
+                                                </select>
+                                            </div>
 
-                                                    <div style={{ padding: '16px', flex: 1, display: 'flex', flexDirection: 'column' }}>
-                                                        <h4 style={{ fontSize: '1.2rem', marginBottom: '8px', color: 'var(--text-main)' }}>{prod.name}</h4>
-                                                        <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', flex: 1, marginBottom: '15px' }}>
-                                                            {prod.description}
-                                                        </p>
-
-                                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
-                                                            <span style={{ fontWeight: 'bold', fontSize: '1.2rem', color: 'var(--primary-pink)' }}>
-                                                                ₹{prod.price}
-                                                            </span>
-
-                                                            {(() => {
-                                                                const cartItem = cart.find(item => item.product.id === prod.id);
-                                                                const qty = cartItem ? cartItem.quantity : 0;
-                                                                if (qty === 0) {
-                                                                    return (
-                                                                        <button
-                                                                            className="btn btn-primary"
-                                                                            style={{ padding: '6px 12px', fontSize: '0.8rem' }}
-                                                                            onClick={() => addToCart(prod)}
-                                                                        >
-                                                                            Add to Cart
-                                                                        </button>
-                                                                    );
-                                                                }
-                                                                return (
-                                                                    <div className="menu-qty-control">
-                                                                        <button
-                                                                            className="menu-qty-btn"
-                                                                            onClick={() => {
-                                                                                const existingIndex = cart.findIndex(item => item.product.id === prod.id);
-                                                                                if (existingIndex > -1) {
-                                                                                    const newCart = [...cart];
-                                                                                    const newQty = newCart[existingIndex].quantity - 1;
-                                                                                    if (newQty > 0) {
-                                                                                        newCart[existingIndex].quantity = newQty;
-                                                                                        syncCart(newCart);
-                                                                                    } else {
-                                                                                        removeFromCart(prod.id);
-                                                                                    }
-                                                                                }
-                                                                            }}
-                                                                        >
-                                                                            −
-                                                                        </button>
-                                                                        <span className="menu-qty-val">{qty}</span>
-                                                                        <button
-                                                                            className="menu-qty-btn"
-                                                                            onClick={() => addToCart(prod)}
-                                                                        >
-                                                                            +
-                                                                        </button>
-                                                                    </div>
-                                                                );
-                                                            })()}
-                                                        </div>
+                                            {/* Price Range Slider */}
+                                            <div className="form-group" style={{ margin: 0 }}>
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+                                                    <label style={{ fontWeight: '700', fontSize: '0.9rem', color: 'var(--text-main)' }}>Price Range</label>
+                                                    <span style={{ fontSize: '0.9rem', color: 'var(--primary-pink)', fontWeight: '700' }}>
+                                                        ₹{priceRange.min} - ₹{priceRange.max}
+                                                    </span>
+                                                </div>
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                                    <input
+                                                        type="range"
+                                                        min="0"
+                                                        max="500"
+                                                        step="5"
+                                                        value={priceRange.max}
+                                                        onChange={(e) => setPriceRange({ ...priceRange, max: parseInt(e.target.value) })}
+                                                        style={{
+                                                            accentColor: 'var(--primary-pink)',
+                                                            cursor: 'pointer',
+                                                            width: '100%'
+                                                        }}
+                                                    />
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                                                        <span>₹0</span>
+                                                        <span>₹250</span>
+                                                        <span>₹500</span>
                                                     </div>
                                                 </div>
-                                            ))}
+                                            </div>
+
+                                            {/* Clear Filters Button */}
+                                            <div>
+                                                <button
+                                                    className="btn btn-outline"
+                                                    style={{
+                                                        width: '100%',
+                                                        padding: '12px',
+                                                        borderRadius: '12px',
+                                                        borderColor: 'rgba(255, 87, 127, 0.3)',
+                                                        color: 'var(--text-main)',
+                                                        fontWeight: 600,
+                                                        display: 'flex',
+                                                        alignItems: 'center',
+                                                        justifyContent: 'center',
+                                                        gap: '8px'
+                                                    }}
+                                                    onClick={() => {
+                                                        setSearchTerm('');
+                                                        setSelectedCategory('All');
+                                                        setPriceRange({ min: 0, max: 500 });
+                                                    }}
+                                                >
+                                                    Clear Filters
+                                                </button>
+                                            </div>
                                         </div>
+
+                                        {/* Active Filters Bar */}
+                                        {(searchTerm || selectedCategory !== 'All' || priceRange.max < 500) && (
+                                            <div style={{
+                                                marginTop: '15px',
+                                                paddingTop: '15px',
+                                                borderTop: '1px solid rgba(255, 87, 127, 0.1)',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '10px',
+                                                flexWrap: 'wrap'
+                                            }}>
+                                                <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 'bold' }}>Active Filters:</span>
+                                                {searchTerm && (
+                                                    <span style={{ backgroundColor: 'rgba(255, 87, 127, 0.1)', border: '1px solid rgba(255, 87, 127, 0.2)', color: 'var(--text-main)', padding: '4px 10px', borderRadius: '20px', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                                        Search: "{searchTerm}"
+                                                        <span style={{ cursor: 'pointer', color: 'var(--primary-pink)', fontWeight: 'bold' }} onClick={() => setSearchTerm('')}>✕</span>
+                                                    </span>
+                                                )}
+                                                {selectedCategory !== 'All' && (
+                                                    <span style={{ backgroundColor: 'rgba(255, 87, 127, 0.1)', border: '1px solid rgba(255, 87, 127, 0.2)', color: 'var(--text-main)', padding: '4px 10px', borderRadius: '20px', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                                        Category: {selectedCategory === 'COLD_DRINK' ? 'Cold Drink' : selectedCategory === 'ICE_CREAM' ? 'Ice Cream' : selectedCategory.charAt(0) + selectedCategory.slice(1).toLowerCase()}
+                                                        <span style={{ cursor: 'pointer', color: 'var(--primary-pink)', fontWeight: 'bold' }} onClick={() => setSelectedCategory('All')}>✕</span>
+                                                    </span>
+                                                )}
+                                                {priceRange.max < 500 && (
+                                                    <span style={{ backgroundColor: 'rgba(255, 87, 127, 0.1)', border: '1px solid rgba(255, 87, 127, 0.2)', color: 'var(--text-main)', padding: '4px 10px', borderRadius: '20px', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                                        Max Price: ₹{priceRange.max}
+                                                        <span style={{ cursor: 'pointer', color: 'var(--primary-pink)', fontWeight: 'bold' }} onClick={() => setPriceRange({ ...priceRange, max: 500 })}>✕</span>
+                                                    </span>
+                                                )}
+                                            </div>
+                                        )}
                                     </div>
-                                ))
+
+                                    {/* Products Grid */}
+                                    {filteredProducts.length === 0 ? (
+                                        <div className="glass-card" style={{ padding: '60px', textAlign: 'center', borderRadius: '16px' }}>
+                                            <p style={{ color: 'var(--text-muted)', fontSize: '1.2rem', fontWeight: '500' }}>
+                                                No products found.
+                                            </p>
+                                        </div>
+                                    ) : (
+                                        Object.keys(groupedFiltered).map((catName) => (
+                                            <div key={catName} style={{ marginBottom: '40px' }}>
+                                                <h3 style={{ fontSize: '1.5rem', color: 'var(--primary-pink)', borderBottom: '2px solid rgba(255, 87, 127, 0.1)', paddingBottom: '8px', marginBottom: '20px', fontFamily: 'var(--font-heading)' }}>
+                                                    {catName}
+                                                </h3>
+
+                                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px' }}>
+                                                    {groupedFiltered[catName].map((prod) => (
+                                                        <div key={prod.id} className="glass-card" style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', borderRadius: '16px' }}>
+                                                            <div style={{ height: '180px', width: '100%', overflow: 'hidden', position: 'relative' }}>
+                                                                {prod.image ? (
+                                                                    <img
+                                                                        src={prod.image}
+                                                                        alt={prod.name}
+                                                                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                                                    />
+                                                                ) : (
+                                                                    <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffe9ef', color: 'var(--primary-pink)' }}>
+                                                                        <Gift size={40} />
+                                                                    </div>
+                                                                )}
+                                                            </div>
+
+                                                            <div style={{ padding: '16px', flex: 1, display: 'flex', flexDirection: 'column' }}>
+                                                                <h4 style={{ fontSize: '1.2rem', marginBottom: '8px', color: 'var(--text-main)', fontFamily: 'var(--font-heading)' }}>{prod.name}</h4>
+                                                                <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', flex: 1, marginBottom: '15px' }}>
+                                                                    {prod.description}
+                                                                </p>
+
+                                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
+                                                                    <span style={{ fontWeight: 'bold', fontSize: '1.2rem', color: 'var(--primary-pink)' }}>
+                                                                        ₹{prod.price}
+                                                                    </span>
+
+                                                                    {(() => {
+                                                                        const cartItem = cart.find(item => item.product.id === prod.id);
+                                                                        const qty = cartItem ? cartItem.quantity : 0;
+                                                                        if (qty === 0) {
+                                                                            return (
+                                                                                <button
+                                                                                    className="btn btn-primary"
+                                                                                    style={{ padding: '8px 16px', fontSize: '0.85rem' }}
+                                                                                    onClick={() => addToCart(prod)}
+                                                                                >
+                                                                                    Add to Cart
+                                                                                </button>
+                                                                            );
+                                                                        }
+                                                                        return (
+                                                                            <div className="menu-qty-control">
+                                                                                <button
+                                                                                    className="menu-qty-btn"
+                                                                                    onClick={() => {
+                                                                                        const existingIndex = cart.findIndex(item => item.product.id === prod.id);
+                                                                                        if (existingIndex > -1) {
+                                                                                            const newCart = [...cart];
+                                                                                            const newQty = newCart[existingIndex].quantity - 1;
+                                                                                            if (newQty > 0) {
+                                                                                                newCart[existingIndex].quantity = newQty;
+                                                                                                syncCart(newCart);
+                                                                                            } else {
+                                                                                                removeFromCart(prod.id);
+                                                                                            }
+                                                                                        }
+                                                                                    }}
+                                                                                >
+                                                                                    −
+                                                                                </button>
+                                                                                <span className="menu-qty-val">{qty}</span>
+                                                                                <button
+                                                                                    className="menu-qty-btn"
+                                                                                    onClick={() => addToCart(prod)}
+                                                                                >
+                                                                                    +
+                                                                                </button>
+                                                                            </div>
+                                                                        );
+                                                                    })()}
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        ))
+                                    )}
+                                </>
                             )}
                         </div>
                     )}

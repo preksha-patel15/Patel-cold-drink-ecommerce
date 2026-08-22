@@ -152,6 +152,14 @@ function App() {
             </ProtectedRoute>
           }
         />
+        <Route
+          path="/shopkeeper/messages"
+          element={
+            <ProtectedRoute requiredRole="SHOPKEEPER">
+              <ShopkeeperDashboard activeSection="messages" />
+            </ProtectedRoute>
+          }
+        />
 
         {/* Catch-All Redirect */}
         <Route path="*" element={<Navigate to="/" replace />} />

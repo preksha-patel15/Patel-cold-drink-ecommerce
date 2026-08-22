@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { loginUser } from '../services/api';
 import Navbar from '../components/Navbar';
@@ -12,6 +12,15 @@ const Login = () => {
     });
 
     const [error, setError] = useState('');
+
+    useEffect(() => {
+        if (error) {
+            const timer = setTimeout(() => {
+                setError('');
+            }, 3000);
+            return () => clearTimeout(timer);
+        }
+    }, [error]);
     const [loading, setLoading] = useState(false);
     const navigate = useNavigate();
 

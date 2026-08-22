@@ -4,7 +4,8 @@ import {
     getMyProfile, updateMyProfile, getShopLocation, updateShopLocation,
     getProducts, addProduct, editProduct, deleteProduct,
     getOrders, acceptOrder, rejectOrder, completeOrder,
-    getOffers, addOffer, editOffer, deleteOffer, logoutUser
+    getOffers, addOffer, editOffer, deleteOffer, logoutUser,
+    getContactMessages, markContactMessageRead
 } from '../services/api';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
@@ -12,7 +13,8 @@ import ShopMap from '../components/ShopMap';
 import {
     User, MapPin, PlusCircle, LayoutGrid, ClipboardList,
     Tag, Settings, LogOut, CheckCircle, AlertTriangle,
-    Trash2, Edit, Check, X, ShieldAlert, Sun, Moon, Info
+    Trash2, Edit, Check, X, ShieldAlert, Sun, Moon, Info,
+    MessageSquare
 } from 'lucide-react';
 
 const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
@@ -28,6 +30,7 @@ const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
         if (path.includes('/shopkeeper/manage-products')) return 'manage-products';
         if (path.includes('/shopkeeper/orders')) return 'orders';
         if (path.includes('/shopkeeper/offers')) return 'offers';
+        if (path.includes('/shopkeeper/messages')) return 'messages';
         if (path.includes('/shopkeeper/settings')) return 'settings';
         return 'overview';
     };
@@ -90,11 +93,34 @@ const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
     const [offerImage, setOfferImage] = useState(null);
     const [editingOfferId, setEditingOfferId] = useState(null);
 
+    // Contact Messages states
+    const [messages, setMessages] = useState([]);
+    const [unreadCount, setUnreadCount] = useState(0);
+    const [selectedMessage, setSelectedMessage] = useState(null); // Detail modal
+
     // UI Utilities
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [successMsg, setSuccessMsg] = useState(null);
     const [theme, setTheme] = useState(localStorage.getItem('appTheme') || 'dark');
+
+    useEffect(() => {
+        if (error) {
+            const timer = setTimeout(() => {
+                setError(null);
+            }, 3000);
+            return () => clearTimeout(timer);
+        }
+    }, [error]);
+
+    useEffect(() => {
+        if (successMsg) {
+            const timer = setTimeout(() => {
+                setSuccessMsg(null);
+            }, 3000);
+            return () => clearTimeout(timer);
+        }
+    }, [successMsg]);
 
     // Load Dashboard Parameters
     const loadDashboardData = async () => {
@@ -118,6 +144,16 @@ const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
             // 5. Offers
             const offersList = await getOffers();
             setOffers(offersList);
+
+            // 6. Contact Messages
+            try {
+                const msgsList = await getContactMessages();
+                setMessages(msgsList);
+                const unread = msgsList.filter(m => !m.is_read).length;
+                setUnreadCount(unread);
+            } catch (msgErr) {
+                console.error("Error loading contact messages in dashboard:", msgErr);
+            }
 
             // Calculate stats
             const total = prodsList.length;
@@ -386,6 +422,7 @@ const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
         { id: 'manage-products', label: 'Manage Menu', icon: LayoutGrid, path: '/shopkeeper/manage-products' },
         { id: 'orders', label: 'Customer Orders', icon: ClipboardList, path: '/shopkeeper/orders', badge: stats.pendingOrders },
         { id: 'offers', label: 'Promotional Offers', icon: Tag, path: '/shopkeeper/offers' },
+        { id: 'messages', label: 'Messages', icon: MessageSquare, path: '/shopkeeper/messages', badge: unreadCount },
         { id: 'settings', label: 'Settings', icon: Settings, path: '/shopkeeper/settings' },
     ];
 
@@ -577,6 +614,13 @@ const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
                                     </div>
                                     <h4>Promotional Offers</h4>
                                     <p>Launch or delete active campaigns & deals</p>
+                                </div>
+                                <div className="dashboard-card" onClick={() => navigate('/shopkeeper/messages')}>
+                                    <div className="dashboard-card-icon-wrapper">
+                                        <MessageSquare size={24} />
+                                    </div>
+                                    <h4>Messages</h4>
+                                    <p>View visitor contact messages ({unreadCount} new)</p>
                                 </div>
                                 <div className="dashboard-card" onClick={() => navigate('/shopkeeper/settings')}>
                                     <div className="dashboard-card-icon-wrapper">
@@ -1205,6 +1249,267 @@ const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
                                     ))}
                                 </div>
                             </div>
+                        </div>
+                    )}
+
+                    {/* 7.5. MESSAGES SECTION */}
+                    {activeSection === 'messages' && (
+                        <div>
+                            <h2 style={{ fontSize: '1.8rem', marginBottom: '20px', fontFamily: 'var(--font-heading)' }}>
+                                Customer Messages
+                            </h2>
+                            <p style={{ color: 'var(--text-muted)', marginBottom: '25px' }}>
+                                View and filter inquiries submitted through the "Send Us a Message" contact form.
+                            </p>
+
+                            {messages.length === 0 ? (
+                                <div className="glass-card" style={{ padding: '40px', textAlign: 'center' }}>
+                                    <p style={{ color: 'var(--text-muted)' }}>No messages received yet.</p>
+                                </div>
+                            ) : (
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '20px' }}>
+                                    {messages.map((msg) => {
+                                        const dateFormatted = new Date(msg.created_at).toLocaleString('en-IN', {
+                                            day: 'numeric',
+                                            month: 'short',
+                                            year: 'numeric',
+                                            hour: 'numeric',
+                                            minute: '2-digit',
+                                            hour12: true
+                                        });
+                                        return (
+                                            <div
+                                                key={msg.id}
+                                                className="glass-card"
+                                                style={{
+                                                    padding: '24px',
+                                                    borderLeft: msg.is_read ? '4px solid var(--border-light)' : '4px solid var(--primary-pink)',
+                                                    transition: 'all 0.2s',
+                                                    opacity: msg.is_read ? 0.85 : 1,
+                                                    cursor: 'pointer'
+                                                }}
+                                                onClick={() => navigate('/')}
+                                            >
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', flexWrap: 'wrap', gap: '10px', marginBottom: '15px' }}>
+                                                    <div>
+                                                        <h4 style={{ fontSize: '1.2rem', margin: '0 0 5px', color: 'var(--text-main)' }}>
+                                                            {msg.name}
+                                                        </h4>
+                                                        <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+                                                            Email: <span style={{ color: 'var(--primary-pink)' }}>{msg.email}</span>
+                                                            {msg.phone && ` | Phone: ${msg.phone}`}
+                                                        </p>
+                                                    </div>
+
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                                        <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                                                            {dateFormatted}
+                                                        </span>
+                                                        <span style={{
+                                                            fontSize: '0.75rem',
+                                                            fontWeight: 'bold',
+                                                            backgroundColor: msg.is_read ? 'rgba(0,0,0,0.05)' : 'rgba(255, 87, 127, 0.1)',
+                                                            color: msg.is_read ? 'var(--text-muted)' : 'var(--primary-pink)',
+                                                            padding: '4px 10px',
+                                                            borderRadius: '20px',
+                                                            display: 'inline-flex',
+                                                            alignItems: 'center',
+                                                            gap: '5px'
+                                                        }}>
+                                                            {msg.is_read ? '✓ Read' : '🔵 Unread'}
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                <div style={{
+                                                    backgroundColor: 'var(--bg-cream)',
+                                                    padding: '15px',
+                                                    borderRadius: '8px',
+                                                    border: '1px solid var(--border-light)',
+                                                    fontSize: '0.95rem',
+                                                    lineHeight: '1.5',
+                                                    color: 'var(--text-main)',
+                                                    marginBottom: '15px',
+                                                    display: '-webkit-box',
+                                                    WebkitLineClamp: 3,
+                                                    WebkitBoxOrient: 'vertical',
+                                                    overflow: 'hidden',
+                                                    textOverflow: 'ellipsis'
+                                                }}>
+                                                    {msg.message}
+                                                </div>
+
+                                                <div style={{ display: 'flex', gap: '10px' }}>
+                                                    <button
+                                                        className="btn btn-outline"
+                                                        style={{ padding: '8px 16px', fontSize: '0.85rem' }}
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setSelectedMessage(msg);
+                                                        }}
+                                                    >
+                                                        View Full Message
+                                                    </button>
+                                                    {!msg.is_read && (
+                                                        <button
+                                                            className="btn btn-primary"
+                                                            style={{ padding: '8px 16px', fontSize: '0.85rem' }}
+                                                            onClick={async (e) => {
+                                                                e.stopPropagation();
+                                                                try {
+                                                                    await markContactMessageRead(msg.id);
+                                                                    setSuccessMsg("Message marked as read.");
+                                                                    await loadDashboardData();
+                                                                } catch (err) {
+                                                                    setError("Failed to mark message as read.");
+                                                                }
+                                                            }}
+                                                        >
+                                                            Mark as Read
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+
+                            {/* Message Details Modal */}
+                            {selectedMessage && (() => {
+                                const msgDate = new Date(selectedMessage.created_at).toLocaleString('en-IN', {
+                                    day: 'numeric',
+                                    month: 'short',
+                                    year: 'numeric',
+                                    hour: 'numeric',
+                                    minute: '2-digit',
+                                    hour12: true
+                                });
+                                return (
+                                    <div style={{
+                                        position: 'fixed',
+                                        top: 0,
+                                        left: 0,
+                                        right: 0,
+                                        bottom: 0,
+                                        backgroundColor: 'rgba(0, 0, 0, 0.6)',
+                                        zIndex: 1000,
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        padding: '20px',
+                                        backdropFilter: 'blur(4px)'
+                                    }} onClick={() => setSelectedMessage(null)}>
+                                        <div style={{
+                                            backgroundColor: 'var(--bg-main)',
+                                            border: '1px solid var(--border-light)',
+                                            borderRadius: '16px',
+                                            maxWidth: '600px',
+                                            width: '100%',
+                                            padding: '30px',
+                                            position: 'relative',
+                                            boxShadow: '0 20px 40px rgba(0, 0, 0, 0.3)'
+                                        }} onClick={(e) => e.stopPropagation()}>
+                                            <button
+                                                style={{
+                                                    position: 'absolute',
+                                                    right: '20px',
+                                                    top: '20px',
+                                                    background: 'none',
+                                                    border: 'none',
+                                                    fontSize: '1.5rem',
+                                                    cursor: 'pointer',
+                                                    color: 'var(--text-muted)'
+                                                }}
+                                                onClick={() => setSelectedMessage(null)}
+                                            >
+                                                ✕
+                                            </button>
+
+                                            <h3 style={{ fontSize: '1.5rem', marginBottom: '20px', color: 'var(--text-main)', fontFamily: 'var(--font-heading)' }}>
+                                                Contact Message Details
+                                            </h3>
+
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '15px', marginBottom: '25px' }}>
+                                                <div>
+                                                    <strong style={{ color: 'var(--text-muted)', fontSize: '0.85rem', display: 'block', marginBottom: '4px' }}>Sender Name</strong>
+                                                    <span style={{ fontSize: '1.1rem', fontWeight: '600', color: 'var(--text-main)' }}>{selectedMessage.name}</span>
+                                                </div>
+                                                <div>
+                                                    <strong style={{ color: 'var(--text-muted)', fontSize: '0.85rem', display: 'block', marginBottom: '4px' }}>Sender Email</strong>
+                                                    <a href={`mailto:${selectedMessage.email}`} style={{ color: 'var(--primary-pink)', fontSize: '1rem', textDecoration: 'none' }}>{selectedMessage.email}</a>
+                                                </div>
+                                                {selectedMessage.phone && (
+                                                    <div>
+                                                        <strong style={{ color: 'var(--text-muted)', fontSize: '0.85rem', display: 'block', marginBottom: '4px' }}>Phone Number</strong>
+                                                        <span style={{ fontSize: '1rem', color: 'var(--text-main)' }}>{selectedMessage.phone}</span>
+                                                    </div>
+                                                )}
+                                                <div>
+                                                    <strong style={{ color: 'var(--text-muted)', fontSize: '0.85rem', display: 'block', marginBottom: '4px' }}>Submit Date & Time</strong>
+                                                    <span style={{ fontSize: '1rem', color: 'var(--text-main)' }}>{msgDate}</span>
+                                                </div>
+                                                <div>
+                                                    <strong style={{ color: 'var(--text-muted)', fontSize: '0.85rem', display: 'block', marginBottom: '4px' }}>Status</strong>
+                                                    <span style={{
+                                                        fontSize: '0.85rem',
+                                                        fontWeight: 'bold',
+                                                        backgroundColor: selectedMessage.is_read ? 'rgba(0,0,0,0.05)' : 'rgba(255, 87, 127, 0.1)',
+                                                        color: selectedMessage.is_read ? 'var(--text-muted)' : 'var(--primary-pink)',
+                                                        padding: '4px 12px',
+                                                        borderRadius: '20px'
+                                                    }}>
+                                                        {selectedMessage.is_read ? '✓ Read' : '🔵 Unread'}
+                                                    </span>
+                                                </div>
+                                                <div>
+                                                    <strong style={{ color: 'var(--text-muted)', fontSize: '0.85rem', display: 'block', marginBottom: '4px' }}>Full Message</strong>
+                                                    <div style={{
+                                                        backgroundColor: 'var(--bg-cream)',
+                                                        border: '1px solid var(--border-light)',
+                                                        padding: '20px',
+                                                        borderRadius: '12px',
+                                                        fontSize: '1rem',
+                                                        lineHeight: '1.6',
+                                                        color: 'var(--text-main)',
+                                                        whiteSpace: 'pre-wrap',
+                                                        maxHeight: '200px',
+                                                        overflowY: 'auto'
+                                                    }}>
+                                                        {selectedMessage.message}
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '15px' }}>
+                                                {!selectedMessage.is_read && (
+                                                    <button
+                                                        className="btn btn-primary"
+                                                        onClick={async () => {
+                                                            try {
+                                                                await markContactMessageRead(selectedMessage.id);
+                                                                setSuccessMsg("Message marked as read.");
+                                                                setSelectedMessage(null);
+                                                                await loadDashboardData();
+                                                            } catch (err) {
+                                                                setError("Failed to mark message as read.");
+                                                            }
+                                                        }}
+                                                    >
+                                                        Mark as Read
+                                                    </button>
+                                                )}
+                                                <button
+                                                    className="btn btn-secondary"
+                                                    onClick={() => setSelectedMessage(null)}
+                                                >
+                                                    Close
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })()}
                         </div>
                     )}
 
