@@ -29,8 +29,21 @@ const Contact = () => {
         setSuccess(false);
 
         // Simple validation
-        if (!formData.name || !formData.email || !formData.phone || !formData.message) {
-            setError("Please fill out all fields.");
+        if (!formData.name || !formData.name.trim()) {
+            setError("Please enter your name.");
+            setIsSubmitting(false);
+            return;
+        }
+
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!formData.email || !formData.email.trim() || !emailRegex.test(formData.email)) {
+            setError("Please enter a valid email.");
+            setIsSubmitting(false);
+            return;
+        }
+
+        if (!formData.message || !formData.message.trim()) {
+            setError("Please enter your message.");
             setIsSubmitting(false);
             return;
         }
@@ -45,9 +58,8 @@ const Contact = () => {
                 message: ''
             });
         } catch (err) {
-            console.error("Failed to post message to backend API, trying fallback alert.", err);
-            // Even if backend is not running, we show a success message but warn them in console
-            setError("Unable to reach the server. Please check if the Django backend is running at http://127.0.0.1:8000.");
+            console.error("Failed to post message to backend API.", err);
+            setError(err.response?.data?.error || "Unable to reach the server. Please check if the Django backend is running at http://127.0.0.1:8000.");
         } finally {
             setIsSubmitting(false);
         }
@@ -103,7 +115,7 @@ const Contact = () => {
                         {success && (
                             <div className="form-success-alert">
                                 <CheckCircle2 inline="true" size={18} style={{ marginRight: '8px', verticalAlign: 'middle' }} />
-                                Your message has been sent successfully! Thank you!
+                                Thank you! Your message has been sent successfully.
                             </div>
                         )}
 

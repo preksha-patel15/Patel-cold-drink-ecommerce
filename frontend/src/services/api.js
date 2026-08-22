@@ -46,7 +46,22 @@ export const getCurrentUser = async () => {
 
 // CONTACT MESSAGES
 export const submitContactMessage = async (data) => {
-  const response = await api.post('/contact/', data);
+  const response = await api.post('/contact/messages/', data);
+  return response.data;
+};
+
+export const getContactMessages = async () => {
+  const response = await api.get('/contact/messages/');
+  return response.data;
+};
+
+export const markContactMessageRead = async (id) => {
+  const response = await api.patch(`/contact/messages/${id}/`, { is_read: true });
+  return response.data;
+};
+
+export const getUnreadMessageCount = async () => {
+  const response = await api.get('/contact/messages/unread_count/');
   return response.data;
 };
 
