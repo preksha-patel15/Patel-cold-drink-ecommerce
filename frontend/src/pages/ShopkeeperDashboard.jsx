@@ -943,12 +943,17 @@ const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
 
                                             <div>
                                                 <h4 style={{ margin: 0, fontSize: '1.1rem' }}>{prod.name}</h4>
-                                                <span style={{ fontSize: '0.75rem', background: '#eee', padding: '2px 6px', borderRadius: '4px', marginRight: '8px' }}>
-                                                    {prod.category_display || prod.category}
-                                                </span>
-                                                <span style={{ fontSize: '0.9rem', color: 'var(--primary-pink)', fontWeight: 'bold' }}>
-                                                    ₹{prod.price}
-                                                </span>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px', flexWrap: 'wrap' }}>
+                                                    <span style={{ fontSize: '0.75rem', background: '#eee', color: '#333', padding: '2px 6px', borderRadius: '4px' }}>
+                                                        {prod.category_display || prod.category}
+                                                    </span>
+                                                    <span style={{ fontSize: '0.9rem', color: 'var(--primary-pink)', fontWeight: 'bold' }}>
+                                                        ₹{prod.price}
+                                                    </span>
+                                                    <span style={{ fontSize: '0.8rem', fontWeight: 'bold', color: prod.is_available ? '#2e7d32' : '#c62828', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                        {prod.is_available ? '🟢 Available' : '🔴 Unavailable'}
+                                                    </span>
+                                                </div>
                                             </div>
                                         </div>
 

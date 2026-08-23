@@ -217,8 +217,35 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
         }
     };
 
+    // Cart Operations helper functions
+    const getLatestProductStatus = (productId) => {
+        if (!menu) return null;
+        for (const cat of Object.keys(menu)) {
+            const list = menu[cat];
+            if (Array.isArray(list)) {
+                const found = list.find(p => p.id === productId);
+                if (found) return found;
+            }
+        }
+        return null;
+    };
+
+    const isCartItemAvailable = (item) => {
+        const latestInfo = getLatestProductStatus(item.product.id);
+        return latestInfo ? latestInfo.is_available : item.product.is_available;
+    };
+
+    const hasUnavailableItems = cart.some(item => !isCartItemAvailable(item));
+
     // Cart Operations
     const addToCart = (product) => {
+        // Enforce availability check on Add to Cart
+        const latestInfo = getLatestProductStatus(product.id) || product;
+        if (!latestInfo.is_available) {
+            setError(`${product.name} is currently unavailable.`);
+            return;
+        }
+
         const existingIndex = cart.findIndex((item) => item.product.id === product.id);
         const newCart = [...cart];
 
@@ -233,6 +260,12 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
     };
 
     const updateQuantity = (productId, delta) => {
+        const productLatest = getLatestProductStatus(productId);
+        if (delta > 0 && productLatest && !productLatest.is_available) {
+            setError(`${productLatest.name} is currently unavailable.`);
+            return;
+        }
+
         const newCart = cart.map((item) => {
             if (item.product.id === productId) {
                 const newQty = item.quantity + delta;
@@ -257,10 +290,16 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
         setError(null);
         setSuccessMsg(null);
 
+        // Enforce cart item availability validation checks on place order
+        const unavailableItem = cart.find(item => !isCartItemAvailable(item));
+        if (unavailableItem) {
+            setError(`${unavailableItem.product.name} is currently unavailable.`);
+            return;
+        }
+
         // Business Rules: Profile complete guard
         if (!profile.profile_completed || !profile.full_name || !profile.address || !profile.mobile_number) {
             setError("Please complete your profile before placing an order.");
-            // Prompt option to redirect
             return;
         }
 
@@ -806,52 +845,61 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                                                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
                                                                     <span style={{ fontWeight: 'bold', fontSize: '1.2rem', color: 'var(--primary-pink)' }}>
                                                                         ₹{prod.price}
+                                                                     </span>
+                                                                     <span style={{ fontSize: '0.8rem', fontWeight: '600', color: prod.is_available ? '#2e7d32' : '#c62828', display: 'block', marginTop: '4px' }}>
+                                                                         {prod.is_available ? '🟢 Available' : '🔴 Currently Unavailable'}
                                                                     </span>
 
-                                                                    {(() => {
-                                                                        const cartItem = cart.find(item => item.product.id === prod.id);
-                                                                        const qty = cartItem ? cartItem.quantity : 0;
-                                                                        if (qty === 0) {
+                                                                    {prod.is_available ? (
+                                                                        (() => {
+                                                                            const cartItem = cart.find(item => item.product.id === prod.id);
+                                                                            const qty = cartItem ? cartItem.quantity : 0;
+                                                                            if (qty === 0) {
+                                                                                return (
+                                                                                    <button
+                                                                                        className="btn btn-primary"
+                                                                                        style={{ padding: '8px 16px', fontSize: '0.85rem' }}
+                                                                                        onClick={() => addToCart(prod)}
+                                                                                    >
+                                                                                        Add to Cart
+                                                                                    </button>
+                                                                                );
+                                                                            }
                                                                             return (
-                                                                                <button
-                                                                                    className="btn btn-primary"
-                                                                                    style={{ padding: '8px 16px', fontSize: '0.85rem' }}
-                                                                                    onClick={() => addToCart(prod)}
-                                                                                >
-                                                                                    Add to Cart
-                                                                                </button>
-                                                                            );
-                                                                        }
-                                                                        return (
-                                                                            <div className="menu-qty-control">
-                                                                                <button
-                                                                                    className="menu-qty-btn"
-                                                                                    onClick={() => {
-                                                                                        const existingIndex = cart.findIndex(item => item.product.id === prod.id);
-                                                                                        if (existingIndex > -1) {
-                                                                                            const newCart = [...cart];
-                                                                                            const newQty = newCart[existingIndex].quantity - 1;
-                                                                                            if (newQty > 0) {
-                                                                                                newCart[existingIndex].quantity = newQty;
-                                                                                                syncCart(newCart);
-                                                                                            } else {
-                                                                                                removeFromCart(prod.id);
+                                                                                <div className="menu-qty-control">
+                                                                                    <button
+                                                                                        className="menu-qty-btn"
+                                                                                        onClick={() => {
+                                                                                            const existingIndex = cart.findIndex(item => item.product.id === prod.id);
+                                                                                            if (existingIndex > -1) {
+                                                                                                const newCart = [...cart];
+                                                                                                const newQty = newCart[existingIndex].quantity - 1;
+                                                                                                if (newQty > 0) {
+                                                                                                    newCart[existingIndex].quantity = newQty;
+                                                                                                    syncCart(newCart);
+                                                                                                } else {
+                                                                                                    removeFromCart(prod.id);
+                                                                                                }
                                                                                             }
-                                                                                        }
-                                                                                    }}
-                                                                                >
-                                                                                    −
-                                                                                </button>
-                                                                                <span className="menu-qty-val">{qty}</span>
-                                                                                <button
-                                                                                    className="menu-qty-btn"
-                                                                                    onClick={() => addToCart(prod)}
-                                                                                >
-                                                                                    +
-                                                                                </button>
-                                                                            </div>
-                                                                        );
-                                                                    })()}
+                                                                                        }}
+                                                                                    >
+                                                                                        −
+                                                                                    </button>
+                                                                                    <span className="menu-qty-val">{qty}</span>
+                                                                                    <button
+                                                                                        className="menu-qty-btn"
+                                                                                        onClick={() => addToCart(prod)}
+                                                                                    >
+                                                                                        +
+                                                                                    </button>
+                                                                                </div>
+                                                                            );
+                                                                        })()
+                                                                    ) : (
+                                                                        <span style={{ fontSize: '0.85rem', color: '#c62828', fontWeight: 'bold' }}>
+                                                                            ❌ Unavailable
+                                                                        </span>
+                                                                    )}
                                                                 </div>
                                                             </div>
                                                         </div>
@@ -882,72 +930,101 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                                 </div>
                             ) : (
                                 <div>
+                                    {hasUnavailableItems && (
+                                        <div className="form-error-alert" style={{ marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                            <AlertTriangle size={18} />
+                                            <span>Some products in your cart are currently unavailable. Please remove them before placing the order.</span>
+                                        </div>
+                                    )}
+
                                     <div style={{ borderBottom: '1px solid rgba(0,0,0,0.05)', marginBottom: '25px' }}>
-                                        {cart.map((item) => (
-                                            <div
-                                                key={item.product.id}
-                                                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '15px 0', borderBottom: '1px solid var(--border-light)', flexWrap: 'wrap', gap: '15px' }}
-                                            >
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '15px', flex: 1, minWidth: '220px' }}>
-                                                    {item.product.image ? (
-                                                        <img src={item.product.image} alt={item.product.name} style={{ width: '70px', height: '70px', borderRadius: '10px', objectFit: 'cover', border: '1px solid var(--border-light)' }} />
-                                                    ) : (
-                                                        <div style={{ width: '70px', height: '70px', borderRadius: '10px', backgroundColor: '#ffe9ef', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--border-light)' }}>
-                                                            <ShoppingCart size={24} color="var(--primary-pink)" />
+                                        {cart.map((item) => {
+                                            const isAvailable = isCartItemAvailable(item);
+                                            return (
+                                                <div
+                                                    key={item.product.id}
+                                                    style={{ 
+                                                        display: 'flex', 
+                                                        alignItems: 'center', 
+                                                        justifyContent: 'space-between', 
+                                                        padding: '15px', 
+                                                        borderBottom: '1px solid var(--border-light)', 
+                                                        flexWrap: 'wrap', 
+                                                        gap: '15px',
+                                                        borderRadius: '12px',
+                                                        marginBottom: '10px',
+                                                        border: isAvailable ? '1px solid transparent' : '2px solid #ff7695',
+                                                        backgroundColor: isAvailable ? 'transparent' : 'rgba(255, 118, 149, 0.05)'
+                                                    }}
+                                                >
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '15px', flex: 1, minWidth: '220px' }}>
+                                                        {item.product.image ? (
+                                                            <img src={item.product.image} alt={item.product.name} style={{ width: '70px', height: '70px', borderRadius: '10px', objectFit: 'cover', border: '1px solid var(--border-light)' }} />
+                                                        ) : (
+                                                            <div style={{ width: '70px', height: '70px', borderRadius: '10px', backgroundColor: '#ffe9ef', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--border-light)' }}>
+                                                                <ShoppingCart size={24} color="var(--primary-pink)" />
+                                                            </div>
+                                                        )}
+                                                        <div>
+                                                            <h4 style={{ fontSize: '1.1rem', margin: 0, color: 'var(--text-main)' }}>{item.product.name}</h4>
+                                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginTop: '4px' }}>
+                                                                <span style={{ fontSize: '0.7rem', background: 'rgba(255, 87, 127, 0.1)', color: 'var(--primary-pink)', padding: '2px 8px', borderRadius: '12px', fontWeight: 600 }}>
+                                                                    {item.product.category_display || item.product.category}
+                                                                </span>
+                                                                <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                                                                    ₹{item.product.price} each
+                                                                </span>
+                                                                {!isAvailable && (
+                                                                    <span style={{ fontSize: '0.8rem', fontWeight: 'bold', color: '#c62828' }}>
+                                                                        🔴 Currently Unavailable
+                                                                    </span>
+                                                                )}
+                                                            </div>
                                                         </div>
-                                                    )}
-                                                    <div>
-                                                        <h4 style={{ fontSize: '1.1rem', margin: 0, color: 'var(--text-main)' }}>{item.product.name}</h4>
-                                                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginTop: '4px' }}>
-                                                            <span style={{ fontSize: '0.7rem', background: 'rgba(255, 87, 127, 0.1)', color: 'var(--primary-pink)', padding: '2px 8px', borderRadius: '12px', fontWeight: 600 }}>
-                                                                {item.product.category_display || item.product.category}
-                                                            </span>
-                                                            <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                                                                ₹{item.product.price} each
+                                                    </div>
+
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '20px', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                                                        {/* Qty edit buttons */}
+                                                        <div className="menu-qty-control" style={{ opacity: isAvailable ? 1 : 0.5 }}>
+                                                            <button
+                                                                className="menu-qty-btn"
+                                                                onClick={() => updateQuantity(item.product.id, -1)}
+                                                                title="Decrease quantity"
+                                                            >
+                                                                −
+                                                            </button>
+                                                            <span className="menu-qty-val">{item.quantity}</span>
+                                                            <button
+                                                                className="menu-qty-btn"
+                                                                onClick={() => isAvailable && updateQuantity(item.product.id, 1)}
+                                                                disabled={!isAvailable}
+                                                                style={{ cursor: isAvailable ? 'pointer' : 'not-allowed' }}
+                                                                title={isAvailable ? "Increase quantity" : "Unavailable product cannot be increased"}
+                                                            >
+                                                                +
+                                                            </button>
+                                                        </div>
+
+                                                        <div style={{ textAlign: 'right', minWidth: '120px' }}>
+                                                            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                                                                ₹{item.product.price} × {item.quantity}
+                                                            </div>
+                                                            <span style={{ fontWeight: 'bold', color: 'var(--primary-pink)', fontSize: '1rem' }}>
+                                                                Subtotal: ₹{(Number(item.product.price) * item.quantity).toFixed(2)}
                                                             </span>
                                                         </div>
+
+                                                        <button
+                                                            onClick={() => removeFromCart(item.product.id)}
+                                                            style={{ border: 'none', background: 'transparent', color: '#ff7695', cursor: 'pointer', padding: '5px' }}
+                                                            title="Remove from Cart"
+                                                        >
+                                                            <Trash2 size={20} />
+                                                        </button>
                                                     </div>
                                                 </div>
-
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '20px', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-                                                    {/* Qty edit buttons */}
-                                                    <div className="menu-qty-control">
-                                                        <button
-                                                            className="menu-qty-btn"
-                                                            onClick={() => updateQuantity(item.product.id, -1)}
-                                                            title="Decrease quantity"
-                                                        >
-                                                            −
-                                                        </button>
-                                                        <span className="menu-qty-val">{item.quantity}</span>
-                                                        <button
-                                                            className="menu-qty-btn"
-                                                            onClick={() => updateQuantity(item.product.id, 1)}
-                                                            title="Increase quantity"
-                                                        >
-                                                            +
-                                                        </button>
-                                                    </div>
-
-                                                    <div style={{ textAlign: 'right', minWidth: '120px' }}>
-                                                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                                                            ₹{item.product.price} × {item.quantity}
-                                                        </div>
-                                                        <span style={{ fontWeight: 'bold', color: 'var(--primary-pink)', fontSize: '1rem' }}>
-                                                            Subtotal: ₹{(Number(item.product.price) * item.quantity).toFixed(2)}
-                                                        </span>
-                                                    </div>
-
-                                                    <button
-                                                        onClick={() => removeFromCart(item.product.id)}
-                                                        style={{ border: 'none', background: 'transparent', color: '#ff7695', cursor: 'pointer', padding: '5px' }}
-                                                        title="Remove from Cart"
-                                                    >
-                                                        <Trash2 size={20} />
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        ))}
+                                            );
+                                        })}
                                     </div>
 
                                     {/* Order Note Area */}
@@ -972,7 +1049,7 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '30px 0', borderTop: '1px solid var(--border-light)', paddingTop: '20px' }}>
                                         <span style={{ fontSize: '1.2rem', fontWeight: 600, color: 'var(--text-main)' }}>Total Amount:</span>
                                         <span style={{ fontSize: '2rem', fontWeight: 'bold', color: 'var(--primary-pink)' }}>
-                                            Total Amount: ₹{getCartTotal()}
+                                            ₹{getCartTotal()}
                                         </span>
                                     </div>
 
@@ -981,7 +1058,12 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                                             Add More Items
                                         </button>
 
-                                        <button className="btn btn-primary" style={{ flex: 1 }} onClick={handlePlaceOrder}>
+                                        <button 
+                                            className="btn btn-primary" 
+                                            style={{ flex: 1, cursor: hasUnavailableItems ? 'not-allowed' : 'pointer', opacity: hasUnavailableItems ? 0.6 : 1 }} 
+                                            onClick={handlePlaceOrder}
+                                            disabled={hasUnavailableItems}
+                                        >
                                             Place Order
                                         </button>
                                     </div>
