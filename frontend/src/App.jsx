@@ -153,6 +153,14 @@ function App() {
           }
         />
         <Route
+          path="/shopkeeper/payment-settings"
+          element={
+            <ProtectedRoute requiredRole="SHOPKEEPER">
+              <ShopkeeperDashboard activeSection="payment-settings" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/shopkeeper/messages"
           element={
             <ProtectedRoute requiredRole="SHOPKEEPER">

@@ -5,7 +5,8 @@ import {
     getProducts, addProduct, editProduct, deleteProduct,
     getOrders, acceptOrder, rejectOrder, completeOrder,
     getOffers, addOffer, editOffer, deleteOffer, logoutUser,
-    getContactMessages, markContactMessageRead
+    getContactMessages, markContactMessageRead,
+    getPaymentSettings, updatePaymentSettings, updateOrderPaymentStatus
 } from '../services/api';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
@@ -14,7 +15,7 @@ import {
     User, MapPin, PlusCircle, LayoutGrid, ClipboardList,
     Tag, Settings, LogOut, CheckCircle, AlertTriangle,
     Trash2, Edit, Check, X, ShieldAlert, Sun, Moon, Info,
-    MessageSquare
+    MessageSquare, CreditCard
 } from 'lucide-react';
 
 const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
@@ -32,6 +33,7 @@ const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
         if (path.includes('/shopkeeper/offers')) return 'offers';
         if (path.includes('/shopkeeper/messages')) return 'messages';
         if (path.includes('/shopkeeper/settings')) return 'settings';
+        if (path.includes('/shopkeeper/payment-settings')) return 'payment-settings';
         return 'overview';
     };
 
@@ -55,6 +57,14 @@ const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
         latitude: '',
         longitude: ''
     });
+
+    const [paymentSettings, setPaymentSettings] = useState({
+        shop_name: 'Patel Cold Drink & Ice Cream',
+        upi_id: '',
+        qr_code: null,
+        updated_at: ''
+    });
+    const [paymentQRFile, setPaymentQRFile] = useState(null);
 
     // Inventory & Offers & Orders Lists
     const [products, setProducts] = useState([]);
@@ -155,6 +165,19 @@ const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
                 console.error("Error loading contact messages in dashboard:", msgErr);
             }
 
+            // 7. Payment Settings
+            try {
+                const paySet = await getPaymentSettings();
+                setPaymentSettings({
+                    shop_name: paySet.shop_name || 'Patel Cold Drink & Ice Cream',
+                    upi_id: paySet.upi_id || '',
+                    qr_code: paySet.qr_code || null,
+                    updated_at: paySet.updated_at || ''
+                });
+            } catch (payErr) {
+                console.error("Error loading payment settings:", payErr);
+            }
+
             // Calculate stats
             const total = prodsList.length;
             const avail = prodsList.filter(p => p.is_available).length;
@@ -232,6 +255,32 @@ const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
             setSuccessMsg("Shop location parameters saved successfully!");
         } catch (err) {
             setError("Failed to save location data.");
+        }
+    };
+
+    // Submit Payment Settings update
+    const handlePaymentSettingsSubmit = async (e) => {
+        e.preventDefault();
+        setError(null);
+        setSuccessMsg(null);
+        try {
+            const formData = new FormData();
+            formData.append('shop_name', paymentSettings.shop_name);
+            formData.append('upi_id', paymentSettings.upi_id);
+            if (paymentQRFile) {
+                formData.append('qr_code', paymentQRFile);
+            }
+            const updated = await updatePaymentSettings(formData);
+            setPaymentSettings({
+                shop_name: updated.shop_name || 'Patel Cold Drink & Ice Cream',
+                upi_id: updated.upi_id || '',
+                qr_code: updated.qr_code || null,
+                updated_at: updated.updated_at || ''
+            });
+            setPaymentQRFile(null);
+            setSuccessMsg("Payment settings details saved successfully!");
+        } catch (err) {
+            setError(err.response?.data?.detail || "Failed to save payment settings data.");
         }
     };
 
@@ -423,6 +472,7 @@ const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
         { id: 'orders', label: 'Customer Orders', icon: ClipboardList, path: '/shopkeeper/orders', badge: stats.pendingOrders },
         { id: 'offers', label: 'Promotional Offers', icon: Tag, path: '/shopkeeper/offers' },
         { id: 'messages', label: 'Messages', icon: MessageSquare, path: '/shopkeeper/messages', badge: unreadCount },
+        { id: 'payment-settings', label: 'Payment Settings', icon: CreditCard, path: '/shopkeeper/payment-settings' },
         { id: 'settings', label: 'Settings', icon: Settings, path: '/shopkeeper/settings' },
     ];
 
@@ -1034,6 +1084,22 @@ const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
                                                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '15px', background: 'var(--bg-cream)', border: '1px solid var(--border-light)', padding: '12px', borderRadius: '8px', marginBottom: '15px', fontSize: '0.9rem', color: 'var(--text-main)' }}>
                                                     <p style={{ margin: 0 }}><strong>Customer:</strong> {order.customer_name || 'N/A'} ({order.customer_username || 'N/A'})</p>
                                                     <p style={{ margin: 0 }}><strong>Phone No:</strong> {order.customer_phone || 'N/A'}</p>
+                                                    <p style={{ margin: 0 }}>
+                                                        <strong>Payment Method:</strong> {order.payment_method === 'UPI' ? 'Online UPI' : 'Cash on Delivery'}
+                                                    </p>
+                                                    <p style={{ margin: 0 }}>
+                                                        <strong>Payment Status:</strong>{' '}
+                                                        <span style={{
+                                                            fontWeight: 'bold',
+                                                            color: order.payment_status === 'PAID' ? 'var(--secondary-mint)' :
+                                                                order.payment_status === 'PENDING' ? '#ffbe3c' :
+                                                                    order.payment_status === 'FAILED' ? '#ff7695' : 'var(--text-main)'
+                                                        }}>
+                                                            {order.payment_status === 'PAID' ? '🟢 Paid' :
+                                                                order.payment_status === 'PENDING' ? '🟡 Pending' :
+                                                                    order.payment_status === 'COD' ? 'COD' : order.payment_status}
+                                                        </span>
+                                                    </p>
                                                     <p style={{ margin: 0, gridColumn: 'span 2' }}>
                                                         <strong>Shipping Address:</strong> {order.customer_address || 'N/A'}
                                                     </p>
@@ -1078,6 +1144,25 @@ const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
                                                     </span>
 
                                                     <div style={{ display: 'flex', gap: '10px' }}>
+                                                        {order.payment_method === 'UPI' && order.payment_status === 'PENDING' && (
+                                                            <button
+                                                                className="btn btn-outline"
+                                                                style={{ padding: '8px 16px', fontSize: '0.85rem', color: '#ffbe3c', borderColor: '#ffbe3c', display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}
+                                                                onClick={async () => {
+                                                                    if (!window.confirm("Verify that you have received this payment on your UPI app/bank account before marking as PAID. Continue?")) return;
+                                                                    try {
+                                                                        await updateOrderPaymentStatus(order.id, 'PAID');
+                                                                        setSuccessMsg("Payment status marked as PAID.");
+                                                                        await loadDashboardData();
+                                                                    } catch (err) {
+                                                                        setError("Failed to update payment status.");
+                                                                    }
+                                                                }}
+                                                            >
+                                                                Mark Paid
+                                                            </button>
+                                                        )}
+
                                                         {order.status === 'PENDING' && (
                                                             <>
                                                                 <button
@@ -1578,6 +1663,84 @@ const ShopkeeperDashboard = ({ activeSection: propActiveSection }) => {
                                     <strong>Role:</strong> SHOPKEEPER (Administrator)
                                 </p>
                             </div>
+                        </div>
+                    )}
+
+                    {/* 9. PAYMENT SETTINGS */}
+                    {activeSection === 'payment-settings' && (
+                        <div className="glass-card" style={{ padding: '30px' }}>
+                            <h2 style={{ fontSize: '1.8rem', marginBottom: '25px', fontFamily: 'var(--font-heading)' }}>
+                                Payment Settings
+                            </h2>
+                            <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem', marginBottom: '20px' }}>
+                                Manage payments for the online store. Customers choosing online payment will pay parameters defined below.
+                            </p>
+
+                            <form onSubmit={handlePaymentSettingsSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '20px', maxWidth: '500px' }}>
+                                <div className="form-group" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                    <label htmlFor="shop-name-input" style={{ fontWeight: 600, color: 'var(--text-main)', fontSize: '0.95rem' }}>Shop Name</label>
+                                    <input
+                                        id="shop-name-input"
+                                        type="text"
+                                        className="form-control"
+                                        value={paymentSettings.shop_name}
+                                        onChange={(e) => setPaymentSettings({ ...paymentSettings, shop_name: e.target.value })}
+                                        required
+                                        placeholder="e.g. Patel Cold Drink & Ice Cream"
+                                        style={{ width: '100%' }}
+                                    />
+                                </div>
+
+                                <div className="form-group" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                    <label htmlFor="upi-id-input" style={{ fontWeight: 600, color: 'var(--text-main)', fontSize: '0.95rem' }}>UPI ID</label>
+                                    <input
+                                        id="upi-id-input"
+                                        type="text"
+                                        className="form-control"
+                                        value={paymentSettings.upi_id}
+                                        onChange={(e) => setPaymentSettings({ ...paymentSettings, upi_id: e.target.value })}
+                                        required
+                                        placeholder="e.g. patelcoldrink@upi"
+                                        style={{ width: '100%' }}
+                                    />
+                                </div>
+
+                                <div className="form-group" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                    <label style={{ fontWeight: 600, color: 'var(--text-main)', fontSize: '0.95rem' }}>QR Code</label>
+
+                                    {paymentSettings.qr_code && (
+                                        <div style={{ marginBottom: '15px' }}>
+                                            <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '8px' }}>Current QR Code:</p>
+                                            <div style={{ padding: '15px', border: '1px solid var(--border-light)', borderRadius: '12px', display: 'inline-block', backgroundColor: 'white' }}>
+                                                <img
+                                                    src={paymentSettings.qr_code}
+                                                    alt="Current QR Code"
+                                                    style={{ maxWidth: '200px', height: 'auto', display: 'block', borderRadius: '8px' }}
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <input
+                                        id="qr-code-file-input"
+                                        type="file"
+                                        accept="image/*"
+                                        onChange={(e) => {
+                                            if (e.target.files && e.target.files[0]) {
+                                                setPaymentQRFile(e.target.files[0]);
+                                            }
+                                        }}
+                                        style={{ marginTop: '8px' }}
+                                    />
+                                    <small style={{ color: 'var(--text-muted)', display: 'block', marginTop: '4px' }}>
+                                        Upload your official UPI QR code graphic.
+                                    </small>
+                                </div>
+
+                                <button type="submit" className="btn btn-primary" style={{ alignSelf: 'flex-start', marginTop: '15px' }}>
+                                    Save Payment Settings
+                                </button>
+                            </form>
                         </div>
                     )}
                 </main>

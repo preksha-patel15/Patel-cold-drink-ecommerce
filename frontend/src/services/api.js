@@ -200,4 +200,24 @@ export const updateShopLocation = async (data) => {
   return response.data;
 };
 
+// PAYMENT SETTINGS APIs
+export const getPaymentSettings = async () => {
+  const response = await api.get('/payment-settings/');
+  return response.data;
+};
+
+export const updatePaymentSettings = async (formData) => {
+  const response = await api.put('/payment-settings/', formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  });
+  return response.data;
+};
+
+export const updateOrderPaymentStatus = async (id, statusValue) => {
+  const response = await api.patch(`/orders/${id}/`, { payment_status: statusValue });
+  return response.data;
+};
+
 export default api;

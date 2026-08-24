@@ -3,7 +3,7 @@ import { useNavigate, useLocation, Link } from 'react-router-dom';
 import {
     getMyProfile, updateMyProfile, getCustomerMenu,
     createOrder, getOrders, getActiveOffers,
-    getShopLocation, logoutUser
+    getShopLocation, logoutUser, getPaymentSettings
 } from '../services/api';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
@@ -11,7 +11,7 @@ import ShopMap from '../components/ShopMap';
 import {
     User, BookOpen, MapPin, History, Gift, Settings,
     LogOut, ShoppingCart, CheckCircle, AlertTriangle,
-    Plus, Minus, Trash2, Sun, Moon, Info
+    Plus, Minus, Trash2, Sun, Moon, Info, CreditCard
 } from 'lucide-react';
 
 const CustomerDashboard = ({ activeSection: propActiveSection }) => {
@@ -47,6 +47,12 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
     const [orders, setOrders] = useState([]);
     const [offers, setOffers] = useState([]);
     const [shopLocation, setShopLocation] = useState({});
+    const [shopPaymentSettings, setShopPaymentSettings] = useState({
+        shop_name: '',
+        upi_id: '',
+        qr_code: null
+    });
+    const [paymentMethod, setPaymentMethod] = useState('COD');
 
     // Menu search and filters state
     const [searchTerm, setSearchTerm] = useState('');
@@ -149,6 +155,14 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                 // 5. Fetch shop location
                 const locationData = await getShopLocation();
                 setShopLocation(locationData);
+
+                // 5b. Fetch public shop payment settings
+                try {
+                    const paySet = await getPaymentSettings();
+                    setShopPaymentSettings(paySet);
+                } catch (paySetErr) {
+                    console.error("Error loading payment settings for customer checkout:", paySetErr);
+                }
 
                 // 6. Restore local cart if exists
                 const storedCart = localStorage.getItem('localCart');
@@ -308,13 +322,22 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
             return;
         }
 
+        if (paymentMethod === 'UPI') {
+            const isUpiEnabled = shopPaymentSettings.upi_id && shopPaymentSettings.shop_name && shopPaymentSettings.qr_code;
+            if (!isUpiEnabled) {
+                setError("Online payment is currently unavailable. Please choose Cash on Delivery.");
+                return;
+            }
+        }
+
         try {
             const orderPayload = {
                 items: cart.map(item => ({
                     product_id: item.product.id,
                     quantity: item.quantity
                 })),
-                customer_note: customerNote.trim() || undefined
+                customer_note: customerNote.trim() || undefined,
+                payment_method: paymentMethod
             };
 
             const newOrderObj = await createOrder(orderPayload);
@@ -845,9 +868,9 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                                                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
                                                                     <span style={{ fontWeight: 'bold', fontSize: '1.2rem', color: 'var(--primary-pink)' }}>
                                                                         ₹{prod.price}
-                                                                     </span>
-                                                                     <span style={{ fontSize: '0.8rem', fontWeight: '600', color: prod.is_available ? '#2e7d32' : '#c62828', display: 'block', marginTop: '4px' }}>
-                                                                         {prod.is_available ? '🟢 Available' : '🔴 Currently Unavailable'}
+                                                                    </span>
+                                                                    <span style={{ fontSize: '0.8rem', fontWeight: '600', color: prod.is_available ? '#2e7d32' : '#c62828', display: 'block', marginTop: '4px' }}>
+                                                                        {prod.is_available ? '🟢 Available' : '🔴 Currently Unavailable'}
                                                                     </span>
 
                                                                     {prod.is_available ? (
@@ -943,13 +966,13 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                                             return (
                                                 <div
                                                     key={item.product.id}
-                                                    style={{ 
-                                                        display: 'flex', 
-                                                        alignItems: 'center', 
-                                                        justifyContent: 'space-between', 
-                                                        padding: '15px', 
-                                                        borderBottom: '1px solid var(--border-light)', 
-                                                        flexWrap: 'wrap', 
+                                                    style={{
+                                                        display: 'flex',
+                                                        alignItems: 'center',
+                                                        justifyContent: 'space-between',
+                                                        padding: '15px',
+                                                        borderBottom: '1px solid var(--border-light)',
+                                                        flexWrap: 'wrap',
                                                         gap: '15px',
                                                         borderRadius: '12px',
                                                         marginBottom: '10px',
@@ -1045,6 +1068,100 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                                         </small>
                                     </div>
 
+                                    {/* Payment Selection and UPI details */}
+                                    {(() => {
+                                        const isUpiEnabled = !!(shopPaymentSettings.upi_id && shopPaymentSettings.shop_name && shopPaymentSettings.qr_code);
+                                        return (
+                                            <>
+                                                <div style={{ marginBottom: '25px', borderTop: '1px solid var(--border-light)', paddingTop: '20px' }}>
+                                                    <label style={{ display: 'block', fontWeight: 600, marginBottom: '12px', color: 'var(--text-main)', fontSize: '1rem' }}>
+                                                        Select Payment Method
+                                                    </label>
+                                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                                                        <label style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer', padding: '12px', border: '1px solid var(--border-light)', borderRadius: '12px', backgroundColor: paymentMethod === 'COD' ? 'var(--bg-cream)' : 'transparent', transition: 'all 0.2s' }}>
+                                                            <input
+                                                                type="radio"
+                                                                name="paymentMethod"
+                                                                value="COD"
+                                                                checked={paymentMethod === 'COD'}
+                                                                onChange={() => setPaymentMethod('COD')}
+                                                                style={{ accentColor: 'var(--primary-pink)', width: '18px', height: '18px' }}
+                                                            />
+                                                            <div>
+                                                                <strong style={{ display: 'block', color: 'var(--text-main)', fontSize: '0.95rem' }}>Cash on Delivery</strong>
+                                                                <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Pay in cash upon food receipt</span>
+                                                            </div>
+                                                        </label>
+
+                                                        <label style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: isUpiEnabled ? 'pointer' : 'not-allowed', padding: '12px', border: '1px solid var(--border-light)', borderRadius: '12px', backgroundColor: paymentMethod === 'UPI' ? 'var(--bg-cream)' : 'transparent', opacity: isUpiEnabled ? 1 : 0.6, transition: 'all 0.2s' }}>
+                                                            <input
+                                                                type="radio"
+                                                                name="paymentMethod"
+                                                                value="UPI"
+                                                                checked={paymentMethod === 'UPI'}
+                                                                disabled={!isUpiEnabled}
+                                                                onChange={() => {
+                                                                    if (isUpiEnabled) {
+                                                                        setPaymentMethod('UPI');
+                                                                    }
+                                                                }}
+                                                                style={{ accentColor: 'var(--primary-pink)', width: '18px', height: '18px' }}
+                                                            />
+                                                            <div>
+                                                                <strong style={{ display: 'block', color: 'var(--text-main)', fontSize: '0.95rem' }}>Online Payment (UPI)</strong>
+                                                                <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Scan QR code from any UPI app</span>
+                                                            </div>
+                                                        </label>
+                                                    </div>
+
+                                                    {!isUpiEnabled && (
+                                                        <div style={{ marginTop: '12px', padding: '10px 15px', borderRadius: '8px', backgroundColor: '#fff3cd', color: '#856404', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                            <AlertTriangle size={16} />
+                                                            Online payment is currently unavailable. Please choose Cash on Delivery.
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                {paymentMethod === 'UPI' && isUpiEnabled && (
+                                                    <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '24px', gap: '16px', marginBottom: '25px', backgroundColor: 'var(--bg-cream)', border: '1px solid var(--border-light)', borderRadius: '16px' }}>
+                                                        <h4 style={{ margin: 0, fontWeight: 600, color: 'var(--text-main)', textAlign: 'center', fontSize: '1.05rem' }}>
+                                                            Scan & Pay using any UPI App
+                                                        </h4>
+                                                        
+                                                        <div style={{ padding: '15px', backgroundColor: 'white', borderRadius: '12px', border: '1px solid var(--border-light)', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+                                                            <img 
+                                                                src={shopPaymentSettings.qr_code} 
+                                                                alt="UPI QR Code" 
+                                                                style={{ maxWidth: '180px', height: 'auto', display: 'block', borderRadius: '8px' }} 
+                                                            />
+                                                         </div>
+
+                                                        <div style={{ textAlign: 'center', fontSize: '0.9rem', color: 'var(--text-main)' }}>
+                                                            <p style={{ margin: '4px 0' }}><strong>Payee Name:</strong> {shopPaymentSettings.shop_name}</p>
+                                                            <p style={{ margin: '4px 0' }}><strong>UPI ID:</strong> {shopPaymentSettings.upi_id}</p>
+                                                            <p style={{ margin: '6px 0 4px', fontSize: '1.15rem', fontWeight: 'bold', color: 'var(--primary-pink)' }}>
+                                                                Amount to Pay: ₹{getCartTotal()}
+                                                            </p>
+                                                        </div>
+
+                                                        <div style={{ width: '100%', marginTop: '5px' }}>
+                                                            <a 
+                                                                href={`upi://pay?pa=${encodeURIComponent(shopPaymentSettings.upi_id)}&pn=${encodeURIComponent(shopPaymentSettings.shop_name)}&am=${getCartTotal()}&cu=INR`}
+                                                                className="btn btn-primary"
+                                                                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '12px', width: '100%', textDecoration: 'none', gap: '8px', fontSize: '0.95rem' }}
+                                                            >
+                                                                Pay using UPI App 📱
+                                                            </a>
+                                                            <small style={{ display: 'block', textAlign: 'center', color: 'var(--text-muted)', marginTop: '6px', fontSize: '0.75rem' }}>
+                                                                (Works on mobile devices with installed payment apps)
+                                                            </small>
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </>
+                                        );
+                                    })()}
+
                                     {/* Summary Block */}
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '30px 0', borderTop: '1px solid var(--border-light)', paddingTop: '20px' }}>
                                         <span style={{ fontSize: '1.2rem', fontWeight: 600, color: 'var(--text-main)' }}>Total Amount:</span>
@@ -1058,9 +1175,9 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                                             Add More Items
                                         </button>
 
-                                        <button 
-                                            className="btn btn-primary" 
-                                            style={{ flex: 1, cursor: hasUnavailableItems ? 'not-allowed' : 'pointer', opacity: hasUnavailableItems ? 0.6 : 1 }} 
+                                        <button
+                                            className="btn btn-primary"
+                                            style={{ flex: 1, cursor: hasUnavailableItems ? 'not-allowed' : 'pointer', opacity: hasUnavailableItems ? 0.6 : 1 }}
                                             onClick={handlePlaceOrder}
                                             disabled={hasUnavailableItems}
                                         >
@@ -1144,7 +1261,13 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                                                 )}
 
                                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid #f8f8f8', paddingTop: '12px', marginTop: '12px' }}>
-                                                    <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Payment: Cash on Delivery</span>
+                                                    <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                                                        Payment: {order.payment_method === 'UPI' ? 'Online UPI' : 'Cash on Delivery'} ({
+                                                            order.payment_status === 'PAID' ? '🟢 Paid' : 
+                                                            order.payment_status === 'PENDING' ? '🟡 Pending' : 
+                                                            order.payment_status === 'COD' ? 'COD' : order.payment_status
+                                                        })
+                                                    </span>
                                                     <span style={{ fontWeight: 'bold', color: 'var(--primary-pink)' }}>
                                                         Total Paid: ₹{order.total_amount}
                                                     </span>
