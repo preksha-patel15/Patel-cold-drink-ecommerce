@@ -137,20 +137,7 @@ export const createOrder = async (orderData) => {
   return response.data;
 };
 
-export const acceptOrder = async (id) => {
-  const response = await api.post(`/orders/${id}/accept/`);
-  return response.data;
-};
 
-export const rejectOrder = async (id) => {
-  const response = await api.post(`/orders/${id}/reject/`);
-  return response.data;
-};
-
-export const completeOrder = async (id) => {
-  const response = await api.post(`/orders/${id}/complete/`);
-  return response.data;
-};
 
 
 // OFFERS APIs
@@ -217,6 +204,106 @@ export const updatePaymentSettings = async (formData) => {
 
 export const updateOrderPaymentStatus = async (id, statusValue) => {
   const response = await api.patch(`/orders/${id}/`, { payment_status: statusValue });
+  return response.data;
+};
+
+// ORDER STATUS Lifecycle Transitions
+export const acceptOrder = async (id) => {
+  const response = await api.post(`/orders/${id}/accept/`);
+  return response.data;
+};
+
+export const prepareOrder = async (id) => {
+  const response = await api.post(`/orders/${id}/prepare/`);
+  return response.data;
+};
+
+export const markOrderReady = async (id) => {
+  const response = await api.post(`/orders/${id}/mark_ready/`);
+  return response.data;
+};
+
+export const completeOrder = async (id) => {
+  const response = await api.post(`/orders/${id}/complete/`);
+  return response.data;
+};
+
+export const rejectOrder = async (id, reason) => {
+  const response = await api.post(`/orders/${id}/reject/`, { rejection_reason: reason });
+  return response.data;
+};
+
+export const cancelOrder = async (id) => {
+  const response = await api.post(`/orders/${id}/cancel/`);
+  return response.data;
+};
+
+// WISHLIST APIs
+export const getWishlist = async () => {
+  const response = await api.get('/wishlist/');
+  return response.data;
+};
+
+export const addToWishlist = async (productId) => {
+  const response = await api.post('/wishlist/', { product: productId });
+  return response.data;
+};
+
+export const removeFromWishlist = async (wishlistId) => {
+  const response = await api.delete(`/wishlist/${wishlistId}/`);
+  return response.data;
+};
+
+// REVIEW APIs
+export const getReviews = async (productId) => {
+  const response = await api.get(`/reviews/`, { params: { product: productId } });
+  return response.data;
+};
+
+export const getShopReviews = async () => {
+  const response = await api.get(`/reviews/`, { params: { shop: '1' } });
+  return response.data;
+};
+
+export const addReview = async (reviewData) => {
+  const response = await api.post('/reviews/', reviewData);
+  return response.data;
+};
+
+// COUPONS APIs
+export const getCoupons = async () => {
+  const response = await api.get('/coupons/');
+  return response.data;
+};
+
+export const createCoupon = async (couponData) => {
+  const response = await api.post('/coupons/', couponData);
+  return response.data;
+};
+
+export const updateCoupon = async (id, couponData) => {
+  const response = await api.patch(`/coupons/${id}/`, couponData);
+  return response.data;
+};
+
+export const deleteCoupon = async (id) => {
+  const response = await api.delete(`/coupons/${id}/`);
+  return response.data;
+};
+
+export const validateCouponCode = async (code, totalAmount) => {
+  const response = await api.post('/coupons/validate_coupon/', { code, total_amount: totalAmount });
+  return response.data;
+};
+
+// SALES DASHBOARD & ALERTS APIs
+export const getSalesDashboard = async () => {
+  const response = await api.get('/sales-dashboard/');
+  return response.data;
+};
+
+export const getLowStockAlerts = async () => {
+  const response = await api.get('/low-stock-alerts/');
   return response.data;
 };
 

@@ -86,6 +86,14 @@ function App() {
             </ProtectedRoute>
           }
         />
+        <Route
+          path="/customer/wishlist"
+          element={
+            <ProtectedRoute requiredRole="CUSTOMER">
+              <CustomerDashboard activeSection="wishlist" />
+            </ProtectedRoute>
+          }
+        />
 
         {/* Shopkeeper Protected Routes */}
         <Route
@@ -165,6 +173,22 @@ function App() {
           element={
             <ProtectedRoute requiredRole="SHOPKEEPER">
               <ShopkeeperDashboard activeSection="messages" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/shopkeeper/coupons"
+          element={
+            <ProtectedRoute requiredRole="SHOPKEEPER">
+              <ShopkeeperDashboard activeSection="coupons" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/shopkeeper/sales-dashboard"
+          element={
+            <ProtectedRoute requiredRole="SHOPKEEPER">
+              <ShopkeeperDashboard activeSection="sales-dashboard" />
             </ProtectedRoute>
           }
         />

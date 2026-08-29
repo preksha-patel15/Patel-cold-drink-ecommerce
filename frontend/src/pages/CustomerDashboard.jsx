@@ -3,7 +3,9 @@ import { useNavigate, useLocation, Link } from 'react-router-dom';
 import {
     getMyProfile, updateMyProfile, getCustomerMenu,
     createOrder, getOrders, getActiveOffers,
-    getShopLocation, logoutUser, getPaymentSettings
+    getShopLocation, logoutUser, getPaymentSettings,
+    getWishlist, addToWishlist, removeFromWishlist,
+    getReviews, addReview, validateCouponCode
 } from '../services/api';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
@@ -11,7 +13,8 @@ import ShopMap from '../components/ShopMap';
 import {
     User, BookOpen, MapPin, History, Gift, Settings,
     LogOut, ShoppingCart, CheckCircle, AlertTriangle,
-    Plus, Minus, Trash2, Sun, Moon, Info, CreditCard
+    Plus, Minus, Trash2, Sun, Moon, Info, CreditCard,
+    Heart, Star
 } from 'lucide-react';
 
 const CustomerDashboard = ({ activeSection: propActiveSection }) => {
@@ -53,6 +56,15 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
         qr_code: null
     });
     const [paymentMethod, setPaymentMethod] = useState('COD');
+    const [wishlist, setWishlist] = useState([]);
+    const [couponCode, setCouponCode] = useState('');
+    const [couponError, setCouponError] = useState(null);
+    const [appliedCoupon, setAppliedCoupon] = useState(null);
+    const [submittingReview, setSubmittingReview] = useState(false);
+    const [reviewForm, setReviewForm] = useState({ rating: 5, comment: '', product_id: '', order_id: '' });
+    const [showReviewModal, setShowReviewModal] = useState(false);
+    const [viewingReviewsProduct, setViewingReviewsProduct] = useState(null);
+    const [productReviewsList, setProductReviewsList] = useState([]);
 
     // Menu search and filters state
     const [searchTerm, setSearchTerm] = useState('');
@@ -162,6 +174,14 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                     setShopPaymentSettings(paySet);
                 } catch (paySetErr) {
                     console.error("Error loading payment settings for customer checkout:", paySetErr);
+                }
+
+                // 5c. Fetch customer wishlist details
+                try {
+                    const wishlistData = await getWishlist();
+                    setWishlist(wishlistData);
+                } catch (wlErr) {
+                    console.error("Error loading customer wishlist:", wlErr);
                 }
 
                 // 6. Restore local cart if exists
@@ -337,13 +357,16 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                     quantity: item.quantity
                 })),
                 customer_note: customerNote.trim() || undefined,
-                payment_method: paymentMethod
+                payment_method: paymentMethod,
+                coupon_code: appliedCoupon ? appliedCoupon.code : undefined
             };
 
             const newOrderObj = await createOrder(orderPayload);
             setSuccessMsg("Order placed successfully! Status: PENDING");
             syncCart([]); // Clear cart
             setCustomerNote(''); // Clear note
+            setAppliedCoupon(null);
+            setCouponCode('');
 
             // Refresh Orders history
             const freshOrders = await getOrders();
@@ -363,6 +386,92 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
         }
     };
 
+    const handleApplyCoupon = async () => {
+        setCouponError(null);
+        if (!couponCode.trim()) {
+            setCouponError("Please enter a coupon code.");
+            return;
+        }
+        try {
+            const tot = getCartTotal();
+            const res = await validateCouponCode(couponCode, tot);
+            if (res.valid) {
+                setAppliedCoupon(res);
+                setSuccessMsg(`Coupon '${res.code}' applied successfully! Discount: ₹${res.discount_amount.toFixed(2)}`);
+            } else {
+                setCouponError(res.error || "Invalid coupon.");
+            }
+        } catch (err) {
+            console.error("Coupon validation error:", err);
+            setCouponError(err.response?.data?.error || "Failed to validate coupon.");
+        }
+    };
+
+    const toggleWishlist = async (product) => {
+        try {
+            const existing = wishlist.find(item => item.product === product.id);
+            if (existing) {
+                await removeFromWishlist(existing.id);
+                setWishlist(wishlist.filter(item => item.id !== existing.id));
+                setSuccessMsg(`Removed ${product.name} from wishlist.`);
+            } else {
+                const val = await addToWishlist(product.id);
+                setWishlist([...wishlist, val]);
+                setSuccessMsg(`Added ${product.name} to wishlist.`);
+            }
+        } catch (err) {
+            console.error("Wishlist error:", err);
+            setError("Failed to update wishlist.");
+        }
+    };
+
+    const handleOpenReviewModal = (productId, orderId) => {
+        setReviewForm({ rating: 5, comment: '', product_id: productId, order_id: orderId });
+        setShowReviewModal(true);
+    };
+
+    const handleReviewSubmit = async (e) => {
+        e.preventDefault();
+        setSubmittingReview(true);
+        setError(null);
+        setSuccessMsg(null);
+        try {
+            const payload = {
+                product: reviewForm.product_id,
+                order: reviewForm.order_id,
+                rating: reviewForm.rating,
+                review: reviewForm.comment
+            };
+            await addReview(payload);
+            setSuccessMsg("Your review has been submitted successfully!");
+            setShowReviewModal(false);
+
+            // Reload orders to reflect updated state/reviews
+            const ordersData = await getOrders();
+            setOrders(ordersData);
+
+            // Reload menu to update average ratings
+            const menuData = await getCustomerMenu();
+            setMenu(menuData);
+        } catch (err) {
+            console.error("Review submit error:", err);
+            setError(err.response?.data?.error || err.response?.data?.order || err.response?.data?.product || "Failed to submit review.");
+        } finally {
+            setSubmittingReview(false);
+        }
+    };
+
+    const handleViewProductReviews = async (product) => {
+        setViewingReviewsProduct(product);
+        try {
+            const reviews = await getReviews(product.id);
+            setProductReviewsList(reviews);
+        } catch (err) {
+            console.error("Error fetching reviews:", err);
+            setProductReviewsList([]);
+        }
+    };
+
     // Section Nav Links
     const navItems = [
         { id: 'overview', label: 'Dashboard Overview', icon: Info, path: '/customer/dashboard' },
@@ -370,12 +479,13 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
         { id: 'menu', label: 'Check Menu', icon: BookOpen, path: '/customer/menu' },
         { id: 'cart', label: 'My Cart', icon: ShoppingCart, path: '/customer/cart', badge: cart.length },
         { id: 'orders', label: 'Order History', icon: History, path: '/customer/orders' },
+        { id: 'wishlist', label: 'My Wishlist', icon: Heart, path: '/customer/wishlist', badge: wishlist.length },
         { id: 'location', label: 'Shop Location', icon: MapPin, path: '/customer/location' },
     ];
 
     // Dynamically add Offers section to navigation ONLY if active offers exist
     if (offers && offers.length > 0) {
-        navItems.splice(5, 0, { id: 'offers', label: 'Special Offers', icon: Gift, path: '/customer/offers' });
+        navItems.splice(6, 0, { id: 'offers', label: 'Special Offers', icon: Gift, path: '/customer/offers' });
     }
 
     navItems.push({ id: 'settings', label: 'Settings', icon: Settings, path: '/customer/settings' });
@@ -846,6 +956,31 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                                                     {groupedFiltered[catName].map((prod) => (
                                                         <div key={prod.id} className="glass-card" style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', borderRadius: '16px' }}>
                                                             <div style={{ height: '180px', width: '100%', overflow: 'hidden', position: 'relative' }}>
+                                                                {/* Wishlist toggle badge */}
+                                                                <button
+                                                                    onClick={() => toggleWishlist(prod)}
+                                                                    style={{
+                                                                        position: 'absolute',
+                                                                        top: '12px',
+                                                                        right: '12px',
+                                                                        background: 'white',
+                                                                        border: 'none',
+                                                                        borderRadius: '50%',
+                                                                        width: '36px',
+                                                                        height: '36px',
+                                                                        display: 'flex',
+                                                                        alignItems: 'center',
+                                                                        justifyContent: 'center',
+                                                                        cursor: 'pointer',
+                                                                        boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+                                                                        zIndex: 5,
+                                                                        color: wishlist.some(item => item.product === prod.id) ? 'var(--primary-pink)' : 'var(--text-muted)',
+                                                                        transition: 'all 0.2s'
+                                                                    }}
+                                                                    title={wishlist.some(item => item.product === prod.id) ? "Remove from Wishlist" : "Add to Wishlist"}
+                                                                >
+                                                                    <Heart size={20} fill={wishlist.some(item => item.product === prod.id) ? "var(--primary-pink)" : "none"} />
+                                                                </button>
                                                                 {prod.image ? (
                                                                     <img
                                                                         src={prod.image}
@@ -860,7 +995,25 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                                                             </div>
 
                                                             <div style={{ padding: '16px', flex: 1, display: 'flex', flexDirection: 'column' }}>
-                                                                <h4 style={{ fontSize: '1.2rem', marginBottom: '8px', color: 'var(--text-main)', fontFamily: 'var(--font-heading)' }}>{prod.name}</h4>
+                                                                <h4 style={{ fontSize: '1.2rem', marginBottom: '4px', color: 'var(--text-main)', fontFamily: 'var(--font-heading)' }}>{prod.name}</h4>
+
+                                                                {/* Ratings/reviews */}
+                                                                <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '8px' }}>
+                                                                    {prod.average_rating > 0 ? (
+                                                                        <button
+                                                                            onClick={() => handleViewProductReviews(prod)}
+                                                                            style={{ display: 'flex', alignItems: 'center', gap: '3px', color: '#ffbe3c', fontSize: '0.8rem', background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 }}
+                                                                            title="Click to view all reviews"
+                                                                        >
+                                                                            <Star size={12} fill="#ffbe3c" />
+                                                                            <span style={{ fontWeight: 600 }}>{parseFloat(prod.average_rating).toFixed(1)}</span>
+                                                                            <span style={{ color: 'var(--text-muted)' }}>({prod.total_reviews} reviews)</span>
+                                                                        </button>
+                                                                    ) : (
+                                                                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>No reviews yet</span>
+                                                                    )}
+                                                                </div>
+
                                                                 <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', flex: 1, marginBottom: '15px' }}>
                                                                     {prod.description}
                                                                 </p>
@@ -1068,9 +1221,61 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                                         </small>
                                     </div>
 
+                                    {/* Coupon application area */}
+                                    <div style={{ marginBottom: '25px', borderTop: '1px solid var(--border-light)', paddingTop: '20px' }}>
+                                        <label style={{ display: 'block', fontWeight: 600, marginBottom: '8px', color: 'var(--text-main)', fontSize: '0.95rem' }}>
+                                            Apply Promo Coupon Code
+                                        </label>
+                                        <div style={{ display: 'flex', gap: '10px' }}>
+                                            <input
+                                                type="text"
+                                                className="form-control"
+                                                placeholder="Enter coupon code (e.g. SPECIAL20)"
+                                                value={couponCode}
+                                                onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                                                style={{ flex: 1, padding: '12px' }}
+                                                disabled={!!appliedCoupon}
+                                            />
+                                            {appliedCoupon ? (
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-outline"
+                                                    style={{ border: '2px solid #eb5757', color: '#eb5757', padding: '10px 20px', fontWeight: 600 }}
+                                                    onClick={() => {
+                                                        setAppliedCoupon(null);
+                                                        setCouponCode('');
+                                                        setCouponError(null);
+                                                    }}
+                                                >
+                                                    Remove
+                                                </button>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-primary"
+                                                    style={{ padding: '10px 20px' }}
+                                                    onClick={handleApplyCoupon}
+                                                >
+                                                    Apply
+                                                </button>
+                                            )}
+                                        </div>
+                                        {couponError && (
+                                            <div style={{ color: '#eb5757', fontSize: '0.85rem', marginTop: '6px', fontWeight: 500 }}>
+                                                {couponError}
+                                            </div>
+                                        )}
+                                        {appliedCoupon && (
+                                            <div style={{ color: 'var(--secondary-mint)', fontSize: '0.85rem', marginTop: '6px', fontWeight: 600 }}>
+                                                ✓ Coupon code '{appliedCoupon.code}' applied successfully! Saved ₹{appliedCoupon.discount_amount.toFixed(2)}.
+                                            </div>
+                                        )}
+                                    </div>
+
                                     {/* Payment Selection and UPI details */}
                                     {(() => {
                                         const isUpiEnabled = !!(shopPaymentSettings.upi_id && shopPaymentSettings.shop_name && shopPaymentSettings.qr_code);
+                                        const checkoutTotal = appliedCoupon ? appliedCoupon.final_amount : Number(getCartTotal());
                                         return (
                                             <>
                                                 <div style={{ marginBottom: '25px', borderTop: '1px solid var(--border-light)', paddingTop: '20px' }}>
@@ -1127,26 +1332,26 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                                                         <h4 style={{ margin: 0, fontWeight: 600, color: 'var(--text-main)', textAlign: 'center', fontSize: '1.05rem' }}>
                                                             Scan & Pay using any UPI App
                                                         </h4>
-                                                        
+
                                                         <div style={{ padding: '15px', backgroundColor: 'white', borderRadius: '12px', border: '1px solid var(--border-light)', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-                                                            <img 
-                                                                src={shopPaymentSettings.qr_code} 
-                                                                alt="UPI QR Code" 
-                                                                style={{ maxWidth: '180px', height: 'auto', display: 'block', borderRadius: '8px' }} 
+                                                            <img
+                                                                src={shopPaymentSettings.qr_code}
+                                                                alt="UPI QR Code"
+                                                                style={{ maxWidth: '180px', height: 'auto', display: 'block', borderRadius: '8px' }}
                                                             />
-                                                         </div>
+                                                        </div>
 
                                                         <div style={{ textAlign: 'center', fontSize: '0.9rem', color: 'var(--text-main)' }}>
                                                             <p style={{ margin: '4px 0' }}><strong>Payee Name:</strong> {shopPaymentSettings.shop_name}</p>
                                                             <p style={{ margin: '4px 0' }}><strong>UPI ID:</strong> {shopPaymentSettings.upi_id}</p>
                                                             <p style={{ margin: '6px 0 4px', fontSize: '1.15rem', fontWeight: 'bold', color: 'var(--primary-pink)' }}>
-                                                                Amount to Pay: ₹{getCartTotal()}
+                                                                Amount to Pay: ₹{checkoutTotal.toFixed(2)}
                                                             </p>
                                                         </div>
 
                                                         <div style={{ width: '100%', marginTop: '5px' }}>
-                                                            <a 
-                                                                href={`upi://pay?pa=${encodeURIComponent(shopPaymentSettings.upi_id)}&pn=${encodeURIComponent(shopPaymentSettings.shop_name)}&am=${getCartTotal()}&cu=INR`}
+                                                            <a
+                                                                href={`upi://pay?pa=${encodeURIComponent(shopPaymentSettings.upi_id)}&pn=${encodeURIComponent(shopPaymentSettings.shop_name)}&am=${checkoutTotal.toFixed(2)}&cu=INR`}
                                                                 className="btn btn-primary"
                                                                 style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '12px', width: '100%', textDecoration: 'none', gap: '8px', fontSize: '0.95rem' }}
                                                             >
@@ -1163,11 +1368,32 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                                     })()}
 
                                     {/* Summary Block */}
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '30px 0', borderTop: '1px solid var(--border-light)', paddingTop: '20px' }}>
-                                        <span style={{ fontSize: '1.2rem', fontWeight: 600, color: 'var(--text-main)' }}>Total Amount:</span>
-                                        <span style={{ fontSize: '2rem', fontWeight: 'bold', color: 'var(--primary-pink)' }}>
-                                            ₹{getCartTotal()}
-                                        </span>
+                                    <div style={{ margin: '30px 0', borderTop: '1px solid var(--border-light)', paddingTop: '20px', display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'flex-end', width: '100%' }}>
+                                        {appliedCoupon ? (
+                                            <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', fontSize: '1.05rem', color: 'var(--text-main)' }}>
+                                                    <span>Subtotal:</span>
+                                                    <span>₹{Number(getCartTotal()).toFixed(2)}</span>
+                                                </div>
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', fontSize: '1.05rem', color: 'var(--secondary-mint)', fontWeight: 600 }}>
+                                                    <span>Discount ({appliedCoupon.code}):</span>
+                                                    <span>-₹{Number(appliedCoupon.discount_amount).toFixed(2)}</span>
+                                                </div>
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', borderTop: '1px dashed var(--border-light)', paddingTop: '8px', marginTop: '5px' }}>
+                                                    <span style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--text-main)' }}>Final Total:</span>
+                                                    <span style={{ fontSize: '2rem', fontWeight: 'bold', color: 'var(--primary-pink)' }}>
+                                                        ₹{Number(appliedCoupon.final_amount).toFixed(2)}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}>
+                                                <span style={{ fontSize: '1.2rem', fontWeight: 600, color: 'var(--text-main)' }}>Total Amount:</span>
+                                                <span style={{ fontSize: '2rem', fontWeight: 'bold', color: 'var(--primary-pink)' }}>
+                                                    ₹{getCartTotal()}
+                                                </span>
+                                            </div>
+                                        )}
                                     </div>
 
                                     <div style={{ display: 'flex', gap: '15px' }}>
@@ -1263,9 +1489,9 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid #f8f8f8', paddingTop: '12px', marginTop: '12px' }}>
                                                     <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
                                                         Payment: {order.payment_method === 'UPI' ? 'Online UPI' : 'Cash on Delivery'} ({
-                                                            order.payment_status === 'PAID' ? '🟢 Paid' : 
-                                                            order.payment_status === 'PENDING' ? '🟡 Pending' : 
-                                                            order.payment_status === 'COD' ? 'COD' : order.payment_status
+                                                            order.payment_status === 'PAID' ? '🟢 Paid' :
+                                                                order.payment_status === 'PENDING' ? '🟡 Pending' :
+                                                                    order.payment_status === 'COD' ? 'COD' : order.payment_status
                                                         })
                                                     </span>
                                                     <span style={{ fontWeight: 'bold', color: 'var(--primary-pink)' }}>
@@ -1551,11 +1777,349 @@ const CustomerDashboard = ({ activeSection: propActiveSection }) => {
                             </div>
                         </div>
                     )}
+
+                    {/* 8. WISHLIST SECTION */}
+                    {activeSection === 'wishlist' && (
+                        <div>
+                            <h2 style={{ fontSize: '1.8rem', marginBottom: '10px', fontFamily: 'var(--font-heading)' }}>
+                                My Sweet Wishlist 💖
+                            </h2>
+                            <p style={{ color: 'var(--text-muted)', marginBottom: '25px' }}>
+                                A designated corner for your most desired refreshing beverages & cold desserts.
+                            </p>
+
+                            {wishlist.length === 0 ? (
+                                <div className="glass-card" style={{ padding: '60px 30px', textAlign: 'center' }}>
+                                    <Heart size={60} style={{ color: 'rgba(255, 87, 127, 0.2)', marginBottom: '20px' }} />
+                                    <h3 style={{ fontSize: '1.3rem', marginBottom: '10px', color: 'var(--text-main)' }}>Your Wishlist is Empty</h3>
+                                    <p style={{ color: 'var(--text-muted)', marginBottom: '25px', maxWidth: '400px', margin: '0 auto 25px' }}>
+                                        Explore our menu of tasty beverages and cold drinks, and save your favorites here.
+                                    </p>
+                                    <Link to="/customer/menu" className="btn btn-primary" style={{ textDecoration: 'none', display: 'inline-block' }}>
+                                        Browse Sweet Menu
+                                    </Link>
+                                </div>
+                            ) : (
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px' }}>
+                                    {wishlist.map((item) => {
+                                        const prod = item.product_details;
+                                        if (!prod) return null;
+
+                                        const cartItem = cart.find(ci => ci.product.id === prod.id);
+                                        const qty = cartItem ? cartItem.quantity : 0;
+
+                                        return (
+                                            <div key={item.id} className="glass-card" style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', borderRadius: '16px', position: 'relative' }}>
+
+                                                {/* Wishlist toggle badge */}
+                                                <button
+                                                    onClick={() => toggleWishlist(prod)}
+                                                    style={{
+                                                        position: 'absolute',
+                                                        top: '12px',
+                                                        right: '12px',
+                                                        background: 'white',
+                                                        border: 'none',
+                                                        borderRadius: '50%',
+                                                        width: '36px',
+                                                        height: '36px',
+                                                        display: 'flex',
+                                                        alignItems: 'center',
+                                                        justifyContent: 'center',
+                                                        cursor: 'pointer',
+                                                        boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+                                                        zIndex: 5,
+                                                        color: 'var(--primary-pink)',
+                                                        transition: 'all 0.2s'
+                                                    }}
+                                                >
+                                                    <Heart size={20} fill="var(--primary-pink)" />
+                                                </button>
+
+                                                <div style={{ height: '180px', width: '100%', overflow: 'hidden' }}>
+                                                    {prod.image ? (
+                                                        <img
+                                                            src={prod.image}
+                                                            alt={prod.name}
+                                                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                                        />
+                                                    ) : (
+                                                        <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffe9ef', color: 'var(--primary-pink)' }}>
+                                                            <Gift size={40} />
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                <div style={{ padding: '18px', flex: 1, display: 'flex', flexDirection: 'column' }}>
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
+                                                        <h4 style={{ fontSize: '1.2rem', margin: 0, color: 'var(--text-main)', fontFamily: 'var(--font-heading)' }}>
+                                                            {prod.name}
+                                                        </h4>
+                                                        <span style={{ fontWeight: 'bold', fontSize: '1.2rem', color: 'var(--primary-pink)' }}>
+                                                            ₹{prod.price}
+                                                        </span>
+                                                    </div>
+
+                                                    {/* Ratings representation */}
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '10px' }}>
+                                                        {prod.average_rating > 0 ? (
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '3px', color: '#ffbe3c', fontSize: '0.85rem' }}>
+                                                                <Star size={14} fill="#ffbe3c" />
+                                                                <span style={{ fontWeight: 600 }}>{parseFloat(prod.average_rating).toFixed(1)}</span>
+                                                                <span style={{ color: 'var(--text-muted)' }}>({prod.total_reviews} reviews)</span>
+                                                            </div>
+                                                        ) : (
+                                                            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No reviews yet</span>
+                                                        )}
+                                                    </div>
+
+                                                    <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '15px', flex: 1 }}>
+                                                        {prod.description}
+                                                    </p>
+
+                                                    {/* Availability Check status details */}
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
+                                                        <span style={{ fontSize: '0.8rem', fontWeight: 600, color: prod.is_available && prod.stock_quantity > 0 ? '#2e7d32' : '#c62828' }}>
+                                                            {prod.is_available && prod.stock_quantity > 0 ? '🟢 Available' : '🔴 Out of Stock'}
+                                                        </span>
+                                                        {prod.is_available && prod.stock_quantity > 0 && (
+                                                            <span style={{ fontSize: '0.8rem', color: prod.stock_quantity <= 5 ? '#f59e0b' : 'var(--text-muted)', fontWeight: 'bold' }}>
+                                                                {prod.stock_quantity <= 5 ? `Only ${prod.stock_quantity} left!` : `${prod.stock_quantity} in stock`}
+                                                            </span>
+                                                        )}
+                                                    </div>
+
+                                                    <div style={{ display: 'flex', gap: '10px' }}>
+                                                        <button
+                                                            className="btn btn-outline"
+                                                            style={{ flex: 1, padding: '8px 12px', fontSize: '0.8rem', borderWidth: '1px' }}
+                                                            onClick={() => handleViewProductReviews(prod)}
+                                                        >
+                                                            Reviews
+                                                        </button>
+
+                                                        {prod.is_available && prod.stock_quantity > 0 ? (
+                                                            qty === 0 ? (
+                                                                <button
+                                                                    className="btn btn-primary"
+                                                                    style={{ flex: 2, padding: '8px 12px', fontSize: '0.8rem' }}
+                                                                    onClick={() => addToCart(prod)}
+                                                                >
+                                                                    Add to Cart
+                                                                </button>
+                                                            ) : (
+                                                                <div className="menu-qty-control" style={{ flex: 2, justifyContent: 'space-between' }}>
+                                                                    <button
+                                                                        className="menu-qty-btn"
+                                                                        onClick={() => {
+                                                                            const idx = cart.findIndex(ci => ci.product.id === prod.id);
+                                                                            if (idx > -1) {
+                                                                                const newCart = [...cart];
+                                                                                const newQty = newCart[idx].quantity - 1;
+                                                                                if (newQty > 0) {
+                                                                                    newCart[idx].quantity = newQty;
+                                                                                    syncCart(newCart);
+                                                                                } else {
+                                                                                    removeFromCart(prod.id);
+                                                                                }
+                                                                            }
+                                                                        }}
+                                                                    >
+                                                                        −
+                                                                    </button>
+                                                                    <span className="menu-qty-val" style={{ margin: '0 8px' }}>{qty}</span>
+                                                                    <button
+                                                                        className="menu-qty-btn"
+                                                                        onClick={() => addToCart(prod)}
+                                                                    >
+                                                                        +
+                                                                    </button>
+                                                                </div>
+                                                            )
+                                                        ) : (
+                                                            <button className="btn" style={{ flex: 2, padding: '8px 12px', fontSize: '0.8rem', backgroundColor: '#e0e0e0', color: '#9e9e9e', cursor: 'not-allowed' }} disabled>
+                                                                Unavailable
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    )}
                 </main>
             </div>
 
+            {/* Reviews Viewer Modal */}
+            {viewingReviewsProduct && (
+                <div style={{
+                    position: 'fixed',
+                    top: 0,
+                    left: 0,
+                    width: '100%',
+                    height: '100%',
+                    backgroundColor: 'rgba(0,0,0,0.5)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    zIndex: 1000,
+                    padding: '20px'
+                }}>
+                    <div className="glass-card" style={{
+                        maxWidth: '520px',
+                        width: '100%',
+                        maxHeight: '80vh',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        padding: '25px',
+                        backgroundColor: 'var(--bg-card)',
+                        boxShadow: '0 8px 32px rgba(0,0,0,0.2)',
+                        overflow: 'hidden'
+                    }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
+                            <h3 style={{ margin: 0, fontSize: '1.4rem', fontFamily: 'var(--font-heading)', color: 'var(--text-main)' }}>
+                                Customer Reviews
+                            </h3>
+                            <button
+                                onClick={() => setViewingReviewsProduct(null)}
+                                style={{ border: 'none', background: 'transparent', fontSize: '1.5rem', color: 'var(--text-muted)', cursor: 'pointer', outline: 'none' }}
+                            >
+                                &times;
+                            </button>
+                        </div>
+
+                        <div style={{ borderBottom: '1px solid var(--border-light)', paddingBottom: '15px', marginBottom: '15px' }}>
+                            <h4 style={{ margin: '0 0 5px', color: 'var(--primary-pink)' }}>{viewingReviewsProduct.name}</h4>
+                            <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>{viewingReviewsProduct.description}</p>
+                        </div>
+
+                        <div style={{ flex: 1, overflowY: 'auto' }}>
+                            {productReviewsList.length === 0 ? (
+                                <p style={{ textAlign: 'center', padding: '30px 0', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+                                    No reviews yet. Be the first to try it and write a review!
+                                </p>
+                            ) : (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+                                    {productReviewsList.map((rev) => (
+                                        <div key={rev.id} style={{ borderBottom: '1px solid var(--border-light)', paddingBottom: '12px' }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '5px' }}>
+                                                <strong style={{ fontSize: '0.9rem', color: 'var(--text-main)' }}>{rev.customer_name || 'Anonymous Customer'}</strong>
+                                                <div style={{ display: 'flex', gap: '2px', color: '#ffbe3c' }}>
+                                                    {[...Array(5)].map((_, i) => (
+                                                        <Star key={i} size={12} fill={i < rev.rating ? "#ffbe3c" : "none"} color="#ffbe3c" />
+                                                    ))}
+                                                </div>
+                                            </div>
+                                            <p style={{ margin: '5px 0 0', fontSize: '0.85rem', color: 'var(--text-main)', fontStyle: 'italic' }}>
+                                                "{rev.review}"
+                                            </p>
+                                            <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'block', marginTop: '6px' }}>
+                                                {new Date(rev.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
+                                            </span>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Submit Review Modal */}
+            {showReviewModal && (
+                <div style={{
+                    position: 'fixed',
+                    top: 0,
+                    left: 0,
+                    width: '100%',
+                    height: '100%',
+                    backgroundColor: 'rgba(0,0,0,0.5)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    zIndex: 1000,
+                    padding: '20px'
+                }}>
+                    <form onSubmit={handleReviewSubmit} className="glass-card" style={{
+                        maxWidth: '500px',
+                        width: '100%',
+                        padding: '25px',
+                        backgroundColor: 'var(--bg-card)',
+                        boxShadow: '0 8px 32px rgba(0,0,0,0.2)'
+                    }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
+                            <h3 style={{ margin: 0, fontSize: '1.4rem', fontFamily: 'var(--font-heading)', color: 'var(--text-main)' }}>
+                                Write a Review
+                            </h3>
+                            <button
+                                type="button"
+                                onClick={() => setShowReviewModal(false)}
+                                style={{ border: 'none', background: 'transparent', fontSize: '1.5rem', color: 'var(--text-muted)', cursor: 'pointer', outline: 'none' }}
+                            >
+                                &times;
+                            </button>
+                        </div>
+
+                        <div className="form-group" style={{ marginBottom: '20px' }}>
+                            <label style={{ display: 'block', fontWeight: 600, marginBottom: '8px', color: 'var(--text-main)' }}>Rating</label>
+                            <div style={{ display: 'flex', gap: '8px' }}>
+                                {[1, 2, 3, 4, 5].map((num) => (
+                                    <button
+                                        key={num}
+                                        type="button"
+                                        onClick={() => setReviewForm({ ...reviewForm, rating: num })}
+                                        style={{
+                                            border: 'none',
+                                            background: 'transparent',
+                                            cursor: 'pointer',
+                                            color: '#ffbe3c',
+                                            padding: '4px'
+                                        }}
+                                    >
+                                        <Star size={28} fill={num <= reviewForm.rating ? "#ffbe3c" : "none"} color="#ffbe3c" />
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="form-group" style={{ marginBottom: '20px' }}>
+                            <label style={{ display: 'block', fontWeight: 600, marginBottom: '8px', color: 'var(--text-main)' }}>Review Comment</label>
+                            <textarea
+                                className="form-control"
+                                placeholder="Share your experience with this cold drink/ice cream... How was the taste?"
+                                value={reviewForm.comment}
+                                onChange={(e) => setReviewForm({ ...reviewForm, comment: e.target.value })}
+                                style={{ minHeight: '100px', resize: 'vertical', width: '100%', padding: '12px' }}
+                                required
+                            />
+                        </div>
+
+                        <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+                            <button
+                                type="button"
+                                className="btn btn-outline"
+                                onClick={() => setShowReviewModal(false)}
+                                disabled={submittingReview}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="submit"
+                                className="btn btn-primary"
+                                disabled={submittingReview}
+                            >
+                                {submittingReview ? "Submitting..." : "Submit Review"}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
             <Footer />
-        </div>
+        </div >
     );
 };
 
